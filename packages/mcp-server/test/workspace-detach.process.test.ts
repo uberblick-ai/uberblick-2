@@ -9,7 +9,7 @@ import { MirrorStore, WorkspaceDetachedError } from "../src/store.js";
 import { acquireInitLock } from "../src/init-lock.js";
 import { rememberWorkspaceBindings } from "../src/workspace-registry.js";
 import { builtWorker, mainProcess } from "./process-helpers.js";
-import { cleanupTestResources, hubUrl, peerClient, startHub, tempDatabasePath, testConfig,
+import { cleanupTestResources, hubUrl, LIVE_HUB_SETTLE, peerClient, startHub, tempDatabasePath, testConfig,
   tempDir, waitUntil, WORKSPACE, TEST_SECRET, type PeerClient, type TestHub } from "./helpers.js";
 
 const PAGE = "a33df257-9277-4521-8a42-ddd05c3ed285";
@@ -35,7 +35,7 @@ async function connectedReplica() {
   const store = new MirrorStore(path, WORKSPACE);
   stores.push(store);
   // No engine or history refresher polls: only the actual wire boundary can fence.
-  const replica = new Replicas(testConfig({ databasePath: path, hubUrl: hubUrl(hub.port), authSecret: TEST_SECRET }), store);
+  const replica = new Replicas(testConfig({ ...LIVE_HUB_SETTLE, databasePath: path, hubUrl: hubUrl(hub.port), authSecret: TEST_SECRET }), store);
   replicas.push(replica);
   const document = replica.replica(PAGE);
   initDoc(document.doc, { uuid: PAGE, title: "Before detach", description: "Transport generation test." });
@@ -73,8 +73,7 @@ it("refuses a stale hub selection in the spawned MCP process before opening its 
   expect(existsSync(path)).toBe(false);
 });
 
-// Quarantined on macOS: setup can return before the replica catches up under CI load (#2755).
-it.skipIf(process.platform === "darwin")("rejects the first inbound hub update after another process detaches, without a poll or tool call", async () => {
+it("rejects the first inbound hub update after another process detaches, without a poll or tool call", async () => {
   const test = await connectedReplica();
   const before = test.store.updatesAfter(test.document.room, 0);
   await detach(test.path);
