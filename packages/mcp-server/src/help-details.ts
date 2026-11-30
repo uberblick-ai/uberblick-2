@@ -147,9 +147,9 @@ export const toolHelpDetails = {
   create_doc:
     "Create a document and publish its directory stub, so every client can discover it through list_docs or " +
     "search. Blocks are optional: pass them to seed the document, or add them later with insert_block. " +
-    "Pass `kind: \"memory\"` for an agent memory, with optional `agent` and `repository`. Memories have no status " +
+    "Pass `kind: \"memory\"` for an agent memory, with optional `agent`, `repository`, `runtime`, `os` and `session`. Memories have no status " +
     "and refuse status and decision-only fields before creating anything. Agent names are lowercase free text " +
-    "without surrounding whitespace; repositories are owner/name and normalize to lowercase. A blank scope " +
+    "without surrounding whitespace; repositories are owner/name and normalize to lowercase. Runtime is claude or codex; os is linux, macos or windows; session is headless or interactive. Unlisted write values refuse with the field and allowed values. A blank scope " +
     "string leaves that side general. Scope fields on other kinds refuse. Find memories through get_memories. " +
     "Footnote seeds use `type: \"footnote\"`, a required `label` and prose `text` or `inline`. Put every footnote after all other seeds; " +
     "`footnote_position` refuses invalid ordering before creating anything. Eligible regular-document prose reads newly written `[^label]` as a reference; " +
@@ -372,7 +372,7 @@ export const toolHelpDetails = {
     "`pinned`; archived rows listed with `include_deleted` add `deleted: true`. Code checks, creation stamps, " +
     "decision authority and threads are read per document with get_doc.\n\n" +
     "The unfiltered orientation listing omits decisions and memories. `kind: \"memory\"` lists only memories, " +
-    "marked with `kind: \"memory\"` and their optional agent/repository scope. Pass any `kind`, `status`, `tag` or `has_open_threads` " +
+    "marked with `kind: \"memory\"` and their optional agent, repository, runtime, os and session scope. Pass any `kind`, `status`, `tag` or `has_open_threads` " +
     "predicate to ask for its exact matches, including matching decisions; `kind: \"decision\"` lists decision " +
     "topics with one row per topic. Each row presents the record in force, else a pending record, else the " +
     "first record, with `kind`, `status`, `topic`, `discussion` and `answerPreview`, and names the topic's records " +
@@ -431,13 +431,13 @@ export const toolHelpDetails = {
     "catalog does not have is refused rather than answered with an empty listing. Each returned assignment " +
     "carries its canonical id, current name and optional description. Only existing catalog tags are displayed.",
   get_memories:
-    "Before starting work and whenever you look for a memory, call `get_memories` with your agent name and repository, " +
+    "Before starting work and whenever you look for a memory, call `get_memories` with your agent name, repository, runtime, operating system and session, " +
     "then read relevant memories with `get_doc`. The index comes from the directory without opening document rooms. " +
-    "Each live memory carries `uuid`, `title`, `description`, optional `agent` and `repository`, and `updatedAt` " +
+    "Each live memory carries `uuid`, `title`, `description`, optional `agent`, `repository`, `runtime`, `os` and `session`, and `updatedAt` " +
     "when known and representable, as an ISO 8601 UTC string. Archived memories never appear.\n\n" +
-    "With both filters, a memory must name that agent or no agent AND that repository or no repository. " +
-    "Omitting either filter leaves that side unfiltered; no filters returns every live memory. Repositories " +
-    "compare in lowercase. Malformed or blank filters refuse with recovery; omit a filter to leave it unfiltered.\n\n" +
+    "Every supplied filter includes memories naming its value or no value; the five filters combine. " +
+    "Omitting a filter leaves that field unfiltered; no filters returns every live memory. Repositories " +
+    "compare in lowercase. Runtime, os and session filters accept lowercase tokens starting with a letter and containing letters, digits or hyphens, including values from future releases, matched exactly. Malformed or blank filters refuse with recovery; omit a filter to leave it unfiltered.\n\n" +
     "`complete` and optional `directoryHint` follow list_docs: an incomplete directory may miss memories. " +
     "Local writes appear in the next call even before hub acknowledgement. `updatedAt` is an approximate " +
     "authoring-clock edit hint, not history. Create and replace memories with save_memory and archive them with " +
@@ -445,13 +445,13 @@ export const toolHelpDetails = {
     "the returned currentMemory and save again with its version and a new operation_id.",
   save_memory:
     "Use this memory-only tool to create or replace what an agent learned. Without uuid, save_memory creates a " +
-    "live memory from title, description, literal plain text and optional agent and repository. A null description " +
+    "live memory from title, description, literal plain text and optional agent, repository, runtime, os and session. A null description " +
     "leaves it unwritten or clears it on replacement. Text is not parsed " +
     "as Markdown; line breaks stay literal. Omitted scope applies generally, and a repository is normalized to " +
-    "lowercase. A known page or decision refuses with memory_required; an unknown UUID refuses without writes. " +
+    "lowercase. Runtime is claude or codex; os is linux, macos or windows; session is headless or interactive. Unlisted write values refuse before writing, naming the field and allowed values. A known page or decision refuses with memory_required; an unknown UUID refuses without writes. " +
     "The next get_memories and get_doc on this replica show the saved memory.\n\n" +
     "To replace a memory, read it with get_doc, then supply uuid, version and the complete replacement title, " +
-    "description, text and scope. Omitting agent or repository clears that side to general scope. The memory's " +
+    "description, text and scope. Omitting any scope field clears that field to general scope. The memory's " +
     "version covers title, description, content and scope; the block-only rev is not its replacement version. " +
     "A stale version refuses with stale_memory and currentMemory, containing the current uuid, title, " +
     "description, text, scope and version in the form this tool accepts. Merge your change into currentMemory and " +
@@ -814,13 +814,13 @@ export const toolHelpDetails = {
     "editable source and show a problem message. Every block has one text an agent can edit.",
   set_metadata:
     "Update one or more of `title`, `description`, `tldr`, `tags`, curated `links`, `code_check`, decision `discussion`, " +
-    "and a memory's `agent` and `repository` scope " +
+    "and a memory's `agent`, `repository`, `runtime`, `os` and `session` scope " +
     "together. At least one " +
     "must be named, and undeclared fields are refused. Each field keeps its own type and limit; a field " +
     "refusal writes none of the named fields and adds `field` to its existing error. Document-level " +
     "refusals keep their usual shape.\n\n" +
-    "Only memories accept `agent` and `repository`. Agent names are lowercase free text without surrounding " +
-    "whitespace; repositories use owner/name and normalize to lowercase. A blank string or null clears either scope; " +
+    "Only memories accept scope fields. Agent names are lowercase free text without surrounding " +
+    "whitespace; repositories use owner/name and normalize to lowercase. Runtime is claude or codex; os is linux, macos or windows; session is headless or interactive. Unlisted write values refuse with the field and allowed values. A blank string or null clears each scope; " +
     "omitting it keeps the value. Malformed scope or scope on another kind refuses before any field is written. " +
     "The next get_memories and get_doc on this replica show the new scope.\n\n" +
     "On a regular document, `code_check: {repository, commit, result, rev, paths?}` records the latest comparison " +

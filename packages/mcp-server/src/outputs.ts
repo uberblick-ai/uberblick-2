@@ -23,6 +23,9 @@ const lifecycle = {
 const memoryScope = {
   agent: z.string().optional().describe("Memory's optional agent name; absent means every agent."),
   repository: z.string().optional().describe("Memory's optional lowercase owner/name repository; absent means the whole workspace."),
+  runtime: z.string().optional().describe("Memory's optional runtime; absent means every runtime."),
+  os: z.string().optional().describe("Memory's optional operating system; absent means every operating system."),
+  session: z.string().optional().describe("Memory's optional session type; absent means every session."),
 };
 const savedMemory = z.object({
   uuid,

@@ -187,8 +187,10 @@ context when the assignment, governing decision or relevant source changes.
 Agent memory lives in the corpus, not in a runtime's local memory, so every
 machine and runtime reads the same facts. Each memory is its own memory
 document (`kind: "memory"`). Before you start work, and whenever you look for a
-memory, call `get_memories` with repository `uberblick-ai/uberblick-2` and your
-agent name: `issue-preparer`, `implementer`, `reviewer` (both `issue-reviewer`
+memory, call `get_memories` with repository `uberblick-ai/uberblick-2`, your
+`runtime` (`claude` or `codex`), `os` (`linux`, `macos` or `windows`),
+`session` (`headless` or `interactive`) and your agent name:
+`issue-preparer`, `implementer`, `reviewer` (both `issue-reviewer`
 and `pr-reviewer`), `integrator` or `technical-audit`. A session acting as none
 of these omits `agent`, so it sees every agent's memories for this repository
 and the general ones. Then read with `get_doc` the returned memories whose
@@ -201,8 +203,11 @@ the full text. To replace an existing memory, read it with `get_doc` first
 and pass its memory id and version to `save_memory`, together with the full
 title, description, text and scope. Set `agent` to the name above only for a
 fact just that agent needs; omit it for a fact every agent needs. Set
-`repository` only when the fact holds only in that repository. An omitted
-scope field is general on replacement too. After a version refusal, merge
+`repository` only when the fact holds only in that repository. Set `runtime`,
+`os` and `session` only when the fact holds only for that value; omit each
+field that applies everywhere. Each field takes one value, so a fact that
+holds on two operating systems leaves `os` unnamed. An omitted scope field
+is general on replacement too. After a version refusal, merge
 your change into the returned current memory and save again with its version.
 Read returned look-alikes, merge a duplicate into the memory that should
 remain, then archive the duplicate with `archive_memory`. Both tools require
@@ -212,9 +217,9 @@ permanently deleted refuses with `doc_deleted`; it never recreates the memory.
 Before you finish, check whether you learned such a fact and have not saved
 it yet.
 
-The description opens with when the memory holds: runtime, headless or
-interactive, and operating system where it matters. Check that a memory holds
-where you run; narrow it in place instead of saving one that contradicts it.
+Check that a memory holds where you run, including conditions in an existing
+description; narrow its scope fields in place instead of saving one that
+contradicts it.
 Never save machine-bound facts such as local paths or hostnames. Check each
 write like any other corpus write. Rules belong in `AGENTS.md` or
 `.agents/`, product intent on its owning page and follow-ups in issues; never

@@ -159,6 +159,18 @@
           "type": "string",
           "description": "Memory only: one repository as owner/name; identity ignores letter case and is stored lowercase. Omit for the whole workspace; a blank string clears it."
         },
+        "runtime": {
+          "type": "string",
+          "description": "Memory runtime: claude or codex; omitted applies to all, blank clears."
+        },
+        "os": {
+          "type": "string",
+          "description": "Memory os: linux, macos or windows; omitted applies to all, blank clears."
+        },
+        "session": {
+          "type": "string",
+          "description": "Memory session: headless or interactive; omitted applies to all, blank clears."
+        },
         "status": {
           "description": "The initial lifecycle state. Accepted only with `kind: decision`.",
           "type": "string",
@@ -354,7 +366,7 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false
     },
-    "description": "Create a regular page, memory or decision record, optionally with starting blocks, tags, a TL;DR (regular pages and memories) and a sidebar pin. A description is required, and a title except on a decision successor, which takes its topic's title. Memories accept optional agent and repository scope and have no lifecycle status. References are checked before writing; refusals create nothing. Create a decision record only for a significant, lasting choice with meaningful alternatives that current guidance doesn't settle; routine details belong on the owning regular page. Its answer states only the decision, in about 60 words; reasoning and alternatives go in the linked discussion RFC. The document, directory and sidebar are separate writes; persistence_failed reports completed rooms and duplicate-safe recovery.\n\nHelp: create_doc, edit_doc, workspaces, tool-contracts, decisions, markdown.",
+    "description": "Create a regular page, memory or decision record, optionally with starting blocks, tags, a TL;DR (regular pages and memories) and a sidebar pin. A description is required, and a title except on a decision successor, which takes its topic's title. Memories accept optional agent, repository, runtime, os and session scope and have no lifecycle status. References are checked before writing; refusals create nothing. Create a decision record only for a significant, lasting choice with meaningful alternatives that current guidance doesn't settle; routine details belong on the owning regular page. Its answer states only the decision, in about 60 words; reasoning and alternatives go in the linked discussion RFC. The document, directory and sidebar are separate writes; persistence_failed reports completed rooms and duplicate-safe recovery.\n\nHelp: create_doc, edit_doc, workspaces, tool-contracts, decisions, markdown.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,
@@ -777,12 +789,24 @@
         "repository": {
           "description": "The owner/name repository to include, together with memories naming no repository. Case is ignored. Omit to leave repositories unfiltered.",
           "type": "string"
+        },
+        "runtime": {
+          "description": "Runtime filter plus unscoped memories; future lowercase tokens accepted. Omit for all runtimes.",
+          "type": "string"
+        },
+        "os": {
+          "description": "Operating-system filter plus unscoped memories; future lowercase tokens accepted. Omit for all systems.",
+          "type": "string"
+        },
+        "session": {
+          "description": "Session filter plus unscoped memories; future lowercase tokens accepted. Omit for all sessions.",
+          "type": "string"
         }
       },
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false
     },
-    "description": "Before starting work and whenever you look for a memory, call get_memories with your agent name and repository. Read the relevant memories with get_doc. Returns live memory UUIDs, titles, descriptions, optional agent and repository scope, and last change from the directory without opening document rooms. Each supplied filter includes matching and unscoped memories; omitted filters leave that side unfiltered. No filters returns all live memories. complete:false means the directory has not fully arrived.\n\nHelp: get_memories, workspaces, tool-contracts.",
+    "description": "Before starting work and whenever you look for a memory, call get_memories with your agent name, repository, runtime, os and session. Read the relevant memories with get_doc. Returns live memory UUIDs, titles, descriptions, optional scope, and last change from the directory without opening document rooms. Each supplied filter includes matching and unscoped memories; omitted filters leave that side unfiltered. No filters returns all live memories. complete:false means the directory has not fully arrived.\n\nHelp: get_memories, workspaces, tool-contracts.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -842,6 +866,18 @@
         "repository": {
           "type": "string",
           "description": "Owner/name repository; omit for the workspace."
+        },
+        "runtime": {
+          "type": "string",
+          "description": "Memory runtime: claude or codex; omitted applies to all, blank clears."
+        },
+        "os": {
+          "type": "string",
+          "description": "Memory os: linux, macos or windows; omitted applies to all, blank clears."
+        },
+        "session": {
+          "type": "string",
+          "description": "Memory session: headless or interactive; omitted applies to all, blank clears."
         }
       },
       "required": [
@@ -1434,6 +1470,42 @@
             }
           ]
         },
+        "runtime": {
+          "description": "Memory only: claude or codex. A blank string or null clears it; omission keeps it.",
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Memory runtime: claude or codex; omitted applies to all, blank clears."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "os": {
+          "description": "Memory only: linux, macos or windows. A blank string or null clears it; omission keeps it.",
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Memory os: linux, macos or windows; omitted applies to all, blank clears."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session": {
+          "description": "Memory only: headless or interactive. A blank string or null clears it; omission keeps it.",
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Memory session: headless or interactive; omitted applies to all, blank clears."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "tldr": {
           "description": "Person-facing regular-document summary, at most 300 characters. Null clears it without changing a deliberate removal mark. On a marked page, a non-null summary requires tldr_opt_in: true. Decisions have no TL;DR; open records accept null.",
           "anyOf": [
@@ -1546,7 +1618,7 @@
         }
       }
     },
-    "description": "Change one or more of a document's title, description, TL;DR, tags, curated links and code check, or an open decision's discussion RFC or a memory's agent and repository scope. Blank or null scope clears it. Name at least one field; omitted fields keep their values. The call is all or nothing: a refusal writes none of the named fields and names the failing `field`. Tags and links replace the whole set, and `[]` clears it. Title and description cannot be cleared; `tldr: null` clears the TL;DR. Decision records take no TL;DR or code check, and decided records also refuse discussion. Archived documents refuse every field; lifecycle status belongs to set_status.\n\nHelp: set_metadata, workspaces, tool-contracts, decisions.",
+    "description": "Change one or more of a document's title, description, TL;DR, tags, curated links and code check, or an open decision's discussion RFC or a memory's agent, repository, runtime, os and session scope. Blank or null scope clears it. Name at least one field; omitted fields keep their values. The call is all or nothing: a refusal writes none of the named fields and names the failing `field`. Tags and links replace the whole set, and `[]` clears it. Title and description cannot be cleared; `tldr: null` clears the TL;DR. Decision records take no TL;DR or code check, and decided records also refuse discussion. Archived documents refuse every field; lifecycle status belongs to set_status.\n\nHelp: set_metadata, workspaces, tool-contracts, decisions.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,

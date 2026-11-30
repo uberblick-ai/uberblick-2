@@ -1,4 +1,4 @@
-import { DECISION_STATUSES, InvalidDocumentLifecycleError, appendBlock, assignDocumentTags, canonicalDocumentUuid, decisionAnswerFailure, decisionAnswerShapeFailure, documentDirectoryFields, getBlocks, getDirectoryEntry, getMeta, getMetaMap, initDoc, isDocumentStatusForKind, setDiscussion, setKind, setMemoryAgent, setMemoryRepository, setStatus, setTldr, upsertDirectoryEntry } from "@uberblick/schema";
+import { DECISION_STATUSES, InvalidDocumentLifecycleError, appendBlock, assignDocumentTags, canonicalDocumentUuid, decisionAnswerFailure, decisionAnswerShapeFailure, documentDirectoryFields, getBlocks, getDirectoryEntry, getMeta, getMetaMap, initDoc, isDocumentStatusForKind, setDiscussion, setKind, setMemoryAgent, setMemoryOs, setMemoryRepository, setMemoryRuntime, setMemorySession, setStatus, setTldr, upsertDirectoryEntry } from "@uberblick/schema";
 import type { DocumentKind, DocumentStatus } from "@uberblick/schema";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -9,7 +9,7 @@ import { placeInGroup, requireGroup } from "../sidebar.js";
 import type { SidebarPlacement } from "../sidebar.js";
 import { resolveTagSelectors } from "../tag-catalog.js";
 import { roomStages, stoppedPartWay } from "./helpers.js";
-import { blockInputSchema, decisionAnswerArg, descriptionArg, documentKindArg, documentStatusArg, memoryAgentArg, memoryRepositoryArg, normalizedMemoryScope, titleArg, tldrArg, uuidArg } from "./schemas.js";
+import { blockInputSchema, decisionAnswerArg, descriptionArg, documentKindArg, documentStatusArg, memoryAgentArg, memoryOsArg, memoryRepositoryArg, memoryRuntimeArg, memorySessionArg, normalizedMemoryScope, titleArg, tldrArg, uuidArg } from "./schemas.js";
 import { DOCUMENT_WRITE, operation } from "./operation.js";
 import type { ToolContext } from "./context.js";
 import { discussionTarget } from "./discussion.js";
@@ -100,6 +100,9 @@ export const inputSchema = strictInput(
     kind: documentKindArg.optional(),
     agent: memoryAgentArg.optional(),
     repository: memoryRepositoryArg.optional(),
+    runtime: memoryRuntimeArg.optional(),
+    os: memoryOsArg.optional(),
+    session: memorySessionArg.optional(),
     status: documentStatusArg.optional().describe("The initial lifecycle state. Accepted only with `kind: decision`."),
     related: z.union([uuidArg, z.array(uuidArg).min(1)])
       .optional()
@@ -166,12 +169,13 @@ function initialBlocks(
   return inputs;
 }
 
-function memoryCreation({ kind, agent, repository, status, related, supersedes, answer, discussion }: Pick<
-  z.infer<typeof inputSchema>, "kind" | "agent" | "repository" | "status" | "related" | "supersedes" | "answer" | "discussion"
+function memoryCreation({ kind, agent, repository, runtime, os, session, status, related, supersedes, answer, discussion }: Pick<
+  z.infer<typeof inputSchema>, "kind" | "agent" | "repository" | "runtime" | "os" | "session" | "status" | "related" | "supersedes" | "answer" | "discussion"
 >) {
   if (kind !== "memory") {
-    if (agent !== undefined || repository !== undefined) throw new ToolError("memory_scope_unsupported", "Only a memory can name an agent or repository.", {
-      field: agent !== undefined ? "agent" : "repository", kind: kind ?? null,
+    const field = Object.entries({ agent, repository, runtime, os, session }).find(([, value]) => value !== undefined)?.[0];
+    if (field !== undefined) throw new ToolError("memory_scope_unsupported", "Only a memory can name memory scope.", {
+      field, kind: kind ?? null,
     });
     return undefined;
   }
@@ -179,7 +183,11 @@ function memoryCreation({ kind, agent, repository, status, related, supersedes, 
   if (field !== undefined) throw new ToolError("memory_field_unsupported", "Memories have no lifecycle status or decision-only fields.", { kind, field });
   const name = agent === undefined ? undefined : normalizedMemoryScope("agent", agent);
   const repo = repository === undefined ? undefined : normalizedMemoryScope("repository", repository);
-  return { ...(name ? { agent: name } : {}), ...(repo ? { repository: repo } : {}) };
+  const run = runtime === undefined ? undefined : normalizedMemoryScope("runtime", runtime);
+  const system = os === undefined ? undefined : normalizedMemoryScope("os", os);
+  const type = session === undefined ? undefined : normalizedMemoryScope("session", session);
+  return { ...(name ? { agent: name } : {}), ...(repo ? { repository: repo } : {}),
+    ...(run ? { runtime: run } : {}), ...(system ? { os: system } : {}), ...(type ? { session: type } : {}) };
 }
 
 function initMemory(doc: Parameters<typeof setKind>[0], memory: ReturnType<typeof memoryCreation>) {
@@ -187,6 +195,9 @@ function initMemory(doc: Parameters<typeof setKind>[0], memory: ReturnType<typeo
   setKind(doc, "memory");
   if (memory.agent !== undefined) setMemoryAgent(doc, memory.agent);
   if (memory.repository !== undefined) setMemoryRepository(doc, memory.repository);
+  if (memory.runtime !== undefined) setMemoryRuntime(doc, memory.runtime);
+  if (memory.os !== undefined) setMemoryOs(doc, memory.os);
+  if (memory.session !== undefined) setMemorySession(doc, memory.session);
 }
 
 function initialLifecycle(kind: DocumentKind | undefined, status: DocumentStatus | undefined) {
@@ -212,6 +223,9 @@ export const createDocOperation = operation(DOCUMENT_WRITE, inputSchema, (contex
       kind,
       agent,
       repository,
+      runtime,
+      os,
+      session,
       status,
       related,
       discussion,
@@ -221,7 +235,7 @@ export const createDocOperation = operation(DOCUMENT_WRITE, inputSchema, (contex
     }, _request) => {
   const { replicas, requireWritableDoc, tagCatalog, recordAnswer, documentTags, decisionAuthorityJson, durabilityAcross, tldrReview } = context;
 
-  const memory = memoryCreation({ kind, agent, repository, status, related, supersedes, answer, discussion });
+  const memory = memoryCreation({ kind, agent, repository, runtime, os, session, status, related, supersedes, answer, discussion });
 
   const lifecycle = initialLifecycle(kind, status);
 

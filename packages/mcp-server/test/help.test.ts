@@ -408,7 +408,7 @@ it("serves the short startup orientation verbatim and directs clients to the com
   const rig = await local();
   const instructions = rig.client.getInstructions()!;
   const corpusOrientation = "Uberblick holds pages, decisions and agent memories. " +
-    "Before work and whenever looking for memory, call `get_memories` with your agent name and repository; read them with `get_doc`. " +
+    "Before work and memory lookups, call `get_memories` with agent, repository, runtime, os and session; read with `get_doc`. " +
     "Write memories with `save_memory` and `archive_memory`. " +
     "Before changes, search and read relevant pages and decisions with `get_doc`. " +
     "Ask before building against a decision in force. " +

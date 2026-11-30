@@ -1,24 +1,23 @@
 import { listDirectory } from "@uberblick/schema";
-import { ToolError } from "../failures.js";
 import { strictInput } from "../inputs.js";
 import { isoTimestamp } from "../timestamps.js";
 import { READ, operation } from "./operation.js";
-import { memoryAgentArg, memoryRepositoryArg, normalizedMemoryScope } from "./schemas.js";
+import { memoryAgentArg, memoryOsArg, memoryRepositoryArg, memoryRuntimeArg, memoryScopeFilter, memorySessionArg } from "./schemas.js";
+import { memoryScopeJson } from "./memory.js";
 
 export const inputSchema = strictInput({
   agent: memoryAgentArg.optional().describe("The lowercase agent name to include, together with memories naming no agent. Omit to leave agents unfiltered."),
   repository: memoryRepositoryArg.optional().describe("The owner/name repository to include, together with memories naming no repository. Case is ignored. Omit to leave repositories unfiltered."),
+  runtime: memoryRuntimeArg.optional().describe("Runtime filter plus unscoped memories; future lowercase tokens accepted. Omit for all runtimes."),
+  os: memoryOsArg.optional().describe("Operating-system filter plus unscoped memories; future lowercase tokens accepted. Omit for all systems."),
+  session: memorySessionArg.optional().describe("Session filter plus unscoped memories; future lowercase tokens accepted. Omit for all sessions."),
 });
 
-export const getMemoriesOperation = operation(READ, inputSchema, (context, { agent, repository }, _request) => {
-  const name = agent === undefined ? undefined : normalizedMemoryScope("agent", agent);
-  if (name === "") {
-    throw new ToolError("invalid_memory_agent", "agent must name a lowercase agent without leading or trailing whitespace; omit it to leave agents unfiltered.", { agent });
-  }
-  const repo = repository === undefined ? undefined : normalizedMemoryScope("repository", repository);
-  if (repo === "") {
-    throw new ToolError("invalid_memory_repository", "repository must name one repository as owner/name; omit it to leave repositories unfiltered.", { repository });
-  }
+export const getMemoriesOperation = operation(READ, inputSchema, (context, args, _request) => {
+  const filters = ["agent", "repository", "runtime", "os", "session"].map(field => {
+    const key = field as keyof typeof args;
+    return [key, memoryScopeFilter(key, args[key])] as const;
+  });
 
   const { replicas } = context;
   const directory = replicas.directory();
@@ -31,17 +30,15 @@ export const getMemoriesOperation = operation(READ, inputSchema, (context, { age
         "sync_status says whether it can still arrive.",
     }),
     memories: listDirectory(directory.doc)
-      .filter(entry => entry.kind === "memory" &&
-        (name === undefined || entry.agent === undefined || entry.agent === name) &&
-        (repo === undefined || entry.repository === undefined || entry.repository === repo))
+      .filter(entry => entry.kind === "memory" && filters.every(([field, value]) =>
+        value === undefined || entry[field] === undefined || entry[field] === value))
       .map(entry => {
         const updatedAt = isoTimestamp(entry.updatedAt);
         return {
           uuid: entry.uuid,
           title: entry.title,
           description: entry.description ?? null,
-          ...(entry.agent === undefined ? {} : { agent: entry.agent }),
-          ...(entry.repository === undefined ? {} : { repository: entry.repository }),
+          ...memoryScopeJson(entry),
           ...(updatedAt === undefined ? {} : { updatedAt }),
         };
       }),

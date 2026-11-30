@@ -147,6 +147,9 @@ const EXPECTED: Record<
   invalid_github_reference: { recoveryClass: "manual", detail: ["github_ref"] },
   invalid_memory_agent: { recoveryClass: "manual", detail: ["field"] },
   invalid_memory_repository: { recoveryClass: "manual", detail: ["field"] },
+  invalid_memory_runtime: { recoveryClass: "manual", detail: ["field", "allowed"] },
+  invalid_memory_os: { recoveryClass: "manual", detail: ["field", "allowed"] },
+  invalid_memory_session: { recoveryClass: "manual", detail: ["field", "allowed"] },
   memory_scope_unsupported: { recoveryClass: "manual", detail: ["kind", "field"] },
   memory_field_unsupported: { recoveryClass: "manual", detail: ["kind", "field"] },
   memory_required: { recoveryClass: "manual", detail: ["uuid"] },
@@ -342,6 +345,9 @@ describe("the failure contract", () => {
     })).payload);
     record((await rig.call("create_doc", {
       title: "Invalid memory repository", description: "A memory refusal fixture.", kind: "memory", repository: "owner/repository/extra",
+    })).payload);
+    for (const field of ["runtime", "os", "session"]) record((await rig.call("create_doc", {
+      title: "Invalid memory scope", description: "A memory refusal fixture.", kind: "memory", [field]: "typo",
     })).payload);
     record((await rig.call("set_metadata", { uuid: doc.uuid, agent: "implementer" })).payload);
     record((await rig.call("create_doc", {

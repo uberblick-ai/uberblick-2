@@ -8,7 +8,7 @@ import {
   MAX_TLDR_LENGTH,
   canonicalDocumentUuid,
 } from "@uberblick/schema";
-import { normalizeMemoryAgent, normalizeMemoryRepository } from "../../../schema/src/memory.js";
+import { MEMORY_OS, MEMORY_RUNTIMES, MEMORY_SESSIONS, normalizeMemoryAgent, normalizeMemoryOs, normalizeMemoryRepository, normalizeMemoryRuntime, normalizeMemoryScopeValue, normalizeMemorySession } from "../../../schema/src/memory.js";
 import { z } from "zod";
 import { ToolError } from "../failures.js";
 
@@ -90,14 +90,36 @@ export const memoryAgentArg = z.unknown().meta({ type: "string" })
   .describe("Memory only: one lowercase agent name, without leading or trailing whitespace. Omit for every agent; a blank string clears it.");
 export const memoryRepositoryArg = z.unknown().meta({ type: "string" })
   .describe("Memory only: one repository as owner/name; identity ignores letter case and is stored lowercase. Omit for the whole workspace; a blank string clears it.");
+export const memoryRuntimeArg = z.unknown().meta({ type: "string" })
+  .describe("Memory runtime: claude or codex; omitted applies to all, blank clears.");
+export const memoryOsArg = z.unknown().meta({ type: "string" })
+  .describe("Memory os: linux, macos or windows; omitted applies to all, blank clears.");
+export const memorySessionArg = z.unknown().meta({ type: "string" })
+  .describe("Memory session: headless or interactive; omitted applies to all, blank clears.");
 
-export function normalizedMemoryScope(field: "agent" | "repository", value: unknown): string {
-  const normalized = field === "agent" ? normalizeMemoryAgent(value) : normalizeMemoryRepository(value);
+const memoryScopeValues = { runtime: MEMORY_RUNTIMES, os: MEMORY_OS, session: MEMORY_SESSIONS };
+type MemoryScopeField = "agent" | "repository" | keyof typeof memoryScopeValues;
+
+export function normalizedMemoryScope(field: MemoryScopeField, value: unknown): string {
+  const normalizers = { agent: normalizeMemoryAgent, repository: normalizeMemoryRepository,
+    runtime: normalizeMemoryRuntime, os: normalizeMemoryOs, session: normalizeMemorySession };
+  const normalized = normalizers[field](value);
   if (normalized !== null) return normalized;
+  if (field === "runtime" || field === "os" || field === "session") {
+    const allowed = memoryScopeValues[field];
+    throw new ToolError(`invalid_memory_${field}`, `A memory ${field} must be one of: ${allowed.join(", ")}.`, { field, allowed });
+  }
   const rule = field === "agent" ? "a lowercase agent name without leading or trailing whitespace" : "a repository in owner/name form";
   throw new ToolError(`invalid_memory_${field}`, `A memory ${field} needs ${rule}.`, {
     field,
   });
+}
+
+export function memoryScopeFilter(field: MemoryScopeField, value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  const normalized = field === "agent" || field === "repository" ? normalizedMemoryScope(field, value) : normalizeMemoryScopeValue(value);
+  if (normalized !== null && normalized !== "") return normalized;
+  throw new ToolError(`invalid_memory_${field}`, `A memory ${field} filter must be a nonempty lowercase value without surrounding whitespace; omit it to leave the field unfiltered.`, { field });
 }
 
 export const documentStatusArg = z

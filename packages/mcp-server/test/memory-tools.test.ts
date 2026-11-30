@@ -23,7 +23,8 @@ async function server(config = testConfig(), name = "memory-writer"): Promise<Ri
 }
 
 function memory(operation_id: string, fields: Record<string, unknown> = {}) {
-  return { operation_id, title: "Aster guidance", description: "Narrow seasonal observation", text: "Initial retained text", ...fields };
+  return { operation_id, title: "Aster guidance", description: "Narrow seasonal observation", text: "Initial retained text",
+    runtime: "codex", os: "linux", session: "headless", ...fields };
 }
 
 function barrier() {
@@ -75,6 +76,7 @@ it("replays committed operations after restart and purges local deletion content
   const similar = await lookalikeOperations(rig, "local");
   await rig.close();
   rig = await server(config);
+  expect(await rig.ok("get_doc", { uuid: target.uuid })).toMatchObject({ runtime: "codex", os: "linux", session: "headless" });
   const beforeReplay = rig.instance.store.logSize();
   for (const [tool, input, result] of target.calls) expect(await rig.ok(tool, input)).toEqual(result);
   expect(await rig.ok("save_memory", similar.input)).toEqual(similar.result);
@@ -143,6 +145,7 @@ it("retains replaced title and text in hub history, then purges peer-deleted ope
   await waitUntil("the peer's target memory room to hydrate after directory discovery", () =>
     peer.instance.replicas.hydrated(created.memory.uuid));
   const firstRead = await peer.ok("get_doc", { uuid: created.memory.uuid });
+  expect(firstRead).toMatchObject({ runtime: "codex", os: "linux", session: "headless" });
   const peerChange = { ...created.memory, version: firstRead.version, operation_id: "peer-intervention", title: "Peer changed aster", text: "Peer replacement text" };
   await peer.ok("save_memory", peerChange);
   await settled(peer);
@@ -158,8 +161,21 @@ it("retains replaced title and text in hub history, then purges peer-deleted ope
   const revisions = await Promise.all(history.revisions.map((revision: { id: string }) =>
     writer.ok("get_revision", { uuid: created.memory.uuid, revision: revision.id })));
   expect(revisions).toContainEqual(expect.objectContaining({ title: create.title, blocks: [expect.objectContaining({ text: create.text })] }));
+  const initial = history.revisions[revisions.findIndex((revision: { title: string }) => revision.title === create.title)];
+  await writer.ok("restore_revision", { uuid: created.memory.uuid, revision: initial.id });
+  await settled(writer);
+  expect(await writer.ok("get_doc", { uuid: created.memory.uuid })).toMatchObject({
+    title: create.title, runtime: "codex", os: "linux", session: "headless", text: create.text,
+  });
   const archive = { uuid: created.memory.uuid, operation_id: "peer-archive" };
   await writer.ok("archive_memory", archive);
+  await settled(writer);
+  expect(await writer.ok("get_doc", { uuid: created.memory.uuid })).toMatchObject({ runtime: "codex", os: "linux", session: "headless" });
+  await writer.ok("restore_doc", { uuid: created.memory.uuid });
+  await settled(writer);
+  expect((await writer.ok("get_memories", { runtime: "codex", os: "linux", session: "headless" })).memories)
+    .toContainEqual(expect.objectContaining({ uuid: created.memory.uuid, runtime: "codex", os: "linux", session: "headless" }));
+  await writer.ok("archive_memory", { ...archive, operation_id: "peer-rearchive" });
   await settled(writer);
   await waitUntil("the peer to receive the target archive before deleting it", () =>
     isDirectoryEntryArchived(peer.instance.replicas.directory().doc, created.memory.uuid));
