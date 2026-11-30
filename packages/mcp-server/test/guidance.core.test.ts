@@ -111,9 +111,15 @@ it("allows every document mutation while guidance remains unread", async () => {
   const block = target.blocks[0];
   const called = new Set(["create_doc", "set_metadata"]);
   const write = async (name: string, args: Record<string, unknown>) => {
-    expect(await rig.ok(name, args), name).toMatchObject({ applied: true });
+    const result = await rig.ok(name, args);
+    expect(result, name).toMatchObject({ applied: true });
     called.add(name);
+    return result;
   };
+  const memory = (await write("save_memory", { operation_id: randomUUID(), title: "Unread guidance memory",
+    description: "Memory writes have no guidance read gate.", text: "The original fact.", agent: "implementer" })).memory;
+  await write("save_memory", { ...memory, operation_id: randomUUID(), text: "The corrected fact." });
+  await write("archive_memory", { operation_id: randomUUID(), uuid: memory.uuid });
   await write("link_range", { uuid, block_id: block.id, start: 0, end: 5, doc_id: guide.uuid, rev: block.rev });
   await write("annotate", { uuid, block_id: target.blocks[1].id, start: 0, end: 6, text: "Comment" });
   await write("edit_block", { uuid, block_id: block.id, old_text: "First paragraph.", new_text: "Changed paragraph.", rev: block.rev });

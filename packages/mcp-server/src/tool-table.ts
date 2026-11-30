@@ -19,6 +19,7 @@ import {
 } from "./sidebar-tools.js";
 import { inputSchema as annotateInput, annotateOperation } from "./tools/annotate.js";
 import { inputSchema as archiveDocInput, archiveDocOperation } from "./tools/archive-doc.js";
+import { inputSchema as archiveMemoryInput, archiveMemoryOperation } from "./tools/archive-memory.js";
 import { inputSchema as backlinksInput, backlinksOperation } from "./tools/backlinks.js";
 import { inputSchema as createDocInput, createDocOperation } from "./tools/create-doc.js";
 import { inputSchema as createTagInput, createTagOperation } from "./tools/create-tag.js";
@@ -45,6 +46,7 @@ import type { Operation, ToolOperation, Writes } from "./tools/operation.js";
 import { inputSchema as restoreDocInput, restoreDocOperation } from "./tools/restore-doc.js";
 import { inputSchema as renderBlockInput, renderBlockOperation } from "./tools/render-block.js";
 import { inputSchema as searchInput, searchOperation } from "./tools/search.js";
+import { inputSchema as saveMemoryInput, saveMemoryOperation } from "./tools/save-memory.js";
 import { inputSchema as setMetadataInput, setMetadataOperation } from "./tools/set-metadata.js";
 import { inputSchema as setStatusInput, setStatusOperation } from "./tools/set-status.js";
 import { inputSchema as syncStatusInput, syncStatusOperation } from "./tools/sync-status.js";
@@ -202,6 +204,7 @@ export const tools: readonly Tool[] = [
     title: "Read a document",
     description:
       "Read live metadata, blocks with edit-assertion rev hashes, table column_widths, comment threads and decision context. " +
+      "Memories also return whole text and a version covering title, description, content and scope for save_memory. " +
       "Creation time createdAt and decision entries' createdAt/updatedAt are ISO 8601 UTC strings when known and representable. " +
       "Data lists collections/counts; use get_data for records. Use get_revision for a historical state.",
     input: getDocInput,
@@ -362,6 +365,37 @@ export const tools: readonly Tool[] = [
     example: { agent: "implementer", repository: "uberblick-ai/uberblick-2" },
     related: documentContracts,
     details: toolHelpDetails.get_memories,
+  }),
+  tool({
+    name: "save_memory",
+    title: "Save an agent memory",
+    description:
+      "Create or replace only a memory's title, description, literal text and scope. Replacement requires get_doc's " +
+      "version; stale_memory returns currentMemory to merge. Omitted scope is general. Merge returned similar_memories " +
+      "and archive duplicates; similarity never refuses. Same operation_id and input replays the result after restart. " +
+      "Learned permanent deletion instead refuses doc_deleted for its target and removes deleted look-alikes. " +
+      "Version checks see this replica after hub settle; unseen edits can still merge later.",
+    input: saveMemoryInput,
+    operation: saveMemoryOperation,
+    hints: { destructive: true, idempotent: true },
+    example: { operation_id: "save-tooling-gotcha-1", title: "A reusable tooling gotcha", description: "When the gotcha applies.",
+      text: "The fact another agent should know.", agent: "implementer", repository: "uberblick-ai/uberblick-2" },
+    related: ["get_memories", ...documentContracts],
+    details: toolHelpDetails.save_memory,
+  }),
+  tool({
+    name: "archive_memory",
+    title: "Archive an agent memory",
+    description:
+      "Archive only a memory, hiding it from discovery and unpinning it; UUID reads and restore_doc keep working. " +
+      "Non-memory and unknown UUIDs refuse without writes. Same operation_id and input returns the first result " +
+      "after restart without another archive. Learned permanent deletion purges saved content and refuses doc_deleted.",
+    input: archiveMemoryInput,
+    operation: archiveMemoryOperation,
+    hints: { destructive: true, idempotent: true },
+    example: { operation_id: "archive-merged-memory-1", uuid },
+    related: ["save_memory", "get_memories", ...documentContracts],
+    details: toolHelpDetails.archive_memory,
   }),
   tool({
     name: "search",

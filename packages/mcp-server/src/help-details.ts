@@ -253,6 +253,7 @@ export const toolHelpDetails = {
     "- List items return `list` (`bullet`, `ordered`, `unchecked` or `checked`) and `indent` (0–3). Checklist styles correspond to Markdown `- [ ]` and `- [x]`; their markers are not part of `text`. `get_revision` returns the same list fields.\n" +
     "- Footnotes return `type: \"footnote\"`, `label` and their prose text and formatting. References return as separate `inline` runs with `footnoteRef: true` and exactly one `[^label]`, including adjacent references. `get_revision` returns the same fields.\n" +
     "- Metadata: `title`, `description` and `tldr` (null when unwritten), `tags`, `links` and, when known, `createdAt`: the creation time as an ISO 8601 UTC string on the creating replica's clock, such as `2026-10-21T18:36:13.213Z`. It is omitted when unknown or outside the supported date range. A regular page whose TL;DR a person removed on purpose returns `tldrOptOut: true`; set_metadata explains opting back in.\n" +
+    "- Memories also return `text`, their visible block texts joined with blank lines, and `version`, covering title, description, content and scope. To replace the memory with save_memory, supply that version and its whole literal plain text. Replacing changed text does not preserve block formatting. A change made since the read refuses with the current memory to merge.\n" +
     "- Blocks with `id`, `type`, `text` and `rev`. Prose `text` returns the written characters without Markdown markup; stored links, including automatically linked web addresses, appear in `inline`. A formatted paragraph, heading, list item, quote, callout or footnote also carries `inline`: runs, each with `text` and `marks`, covering the whole text in order. Marks are `bold`, `italic`, `strike`, `inlineCode`, `link`, `docLink` and `footnoteRef`; unmarked runs carry `marks: {}`. The runs use insert_block's input shape and can be passed back unchanged, subject to its normal validation of document-link targets. Plain prose and non-prose blocks omit `inline`. get_revision returns the same formatting runs for historical prose, without block edit revs. Tables return GFM and `column_widths`: one entry per column rounded to whole CSS pixels, or null for an unsized column. Widths stay outside block and page `rev`; historical reads omit them. Cards and embeds return their container content; see markdown. Prose that links other documents still carries `doc_links` ranges.\n" +
     "- Comment threads with their anchors, for annotate to reply to, resolve, move, edit or delete. Every comment returned by get_doc and annotate has a stable `id`, used as `comment_id` when editing or deleting. Edited comments also return `editedAt`, the last edit time as an ISO 8601 UTC string that the web's `(edited)` marker reads; unedited comments omit it. Comments may include `account`, the writing client's GitHub username, and `agent`, either `claude` or `codex`. These optional fields are display hints, not verified authorship. Stored principal identity and person/agent kind are not returned.\n" +
     "- `code_check` on regular pages: the latest comparison per repository, or [] when never checked.\n" +
@@ -439,7 +440,45 @@ export const toolHelpDetails = {
     "compare in lowercase. Malformed or blank filters refuse with recovery; omit a filter to leave it unfiltered.\n\n" +
     "`complete` and optional `directoryHint` follow list_docs: an incomplete directory may miss memories. " +
     "Local writes appear in the next call even before hub acknowledgement. `updatedAt` is an approximate " +
-    "authoring-clock edit hint, not history. Create memories with create_doc and change scope with set_metadata.",
+    "authoring-clock edit hint, not history. Create and replace memories with save_memory and archive them with " +
+    "archive_memory. Merge a returned look-alike and archive the duplicate; after a version refusal, merge into " +
+    "the returned currentMemory and save again with its version and a new operation_id.",
+  save_memory:
+    "Use this memory-only tool to create or replace what an agent learned. Without uuid, save_memory creates a " +
+    "live memory from title, description, literal plain text and optional agent and repository. A null description " +
+    "leaves it unwritten or clears it on replacement. Text is not parsed " +
+    "as Markdown; line breaks stay literal. Omitted scope applies generally, and a repository is normalized to " +
+    "lowercase. A known page or decision refuses with memory_required; an unknown UUID refuses without writes. " +
+    "The next get_memories and get_doc on this replica show the saved memory.\n\n" +
+    "To replace a memory, read it with get_doc, then supply uuid, version and the complete replacement title, " +
+    "description, text and scope. Omitting agent or repository clears that side to general scope. The memory's " +
+    "version covers title, description, content and scope; the block-only rev is not its replacement version. " +
+    "A stale version refuses with stale_memory and currentMemory, containing the current uuid, title, " +
+    "description, text, scope and version in the form this tool accepts. Merge your change into currentMemory and " +
+    "save again with that version and a new operation_id. Nothing is written on refusal. The comparison is against " +
+    "this replica after settling with the hub: a change from another replica that has not arrived, including an " +
+    "offline edit, is unseen and can merge later under ordinary Hub sync conflict rules. Earlier title and text " +
+    "remain in automatic history; description and scope are not part of revision history.\n\n" +
+    "Every successful save returns memory and similar_memories: other live memories matching words in the saved " +
+    "title or description. Similarity is advice and never refuses the save. Read a look-alike, merge overlapping " +
+    "facts into one memory with its current version, then archive the duplicate with archive_memory.\n\n" +
+    "Supply a new operation_id for each intended operation. Repeating its identical input on this computer returns " +
+    "the first result without writing again, including after the MCP server restarts. Reusing an operation_id with " +
+    "different input refuses with operation_id_conflict. Permanent deletion overrides replay: once this replica " +
+    "learns that the target memory was deleted, its operation records retain none of that memory's content and a " +
+    "retry refuses with doc_deleted without recreating it. A deleted memory is also removed from replayed " +
+    "similar_memories. Document and directory log writes and the operation record commit in one local transaction; " +
+    "results report each room's hub acknowledgement separately.",
+  archive_memory:
+    "Archive a memory with the same directory tombstone and sidebar unpin as archive_doc. The memory leaves " +
+    "get_memories, listings and search; its content stays readable by UUID. restore_doc makes it live again " +
+    "without restoring its pin. A page or decision refuses with memory_required, and an unknown UUID refuses " +
+    "without writes. Directory and sidebar log writes and the operation record commit in one local transaction; " +
+    "results report each room's hub acknowledgement separately.\n\n" +
+    "The operation_id makes this archive replayable on this computer, including after an MCP restart. Repeating " +
+    "the same operation_id and input returns its first result and does not archive or unpin again. Different " +
+    "input with that id refuses with operation_id_conflict. Permanent deletion is the exception: once this replica " +
+    "learns the memory was deleted, the operation keeps none of its content and retries refuse with doc_deleted.",
   search:
     "Full-text search over live document titles, descriptions, content, assigned tag names and code block languages, from the local FTS5 index. " +
     "Languages use their Markdown fence names, including `chart` and `terminal`, without aliases: `ts` does not match `typescript`. " +

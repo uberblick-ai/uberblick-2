@@ -322,6 +322,35 @@ export class Replicas {
     throw new PersistenceError(failure.room, failure.error);
   }
 
+  /** Atomic memory writes share the update log's sticky persistence failure. */
+  commitMemoryOperation(...args: Parameters<MirrorStore["commitMemoryOperation"]>) {
+    this.assertHealthy();
+    try {
+      return this.store.commitMemoryOperation(...args);
+    } catch (error) {
+      const room = roomForDoc(this.config.workspaceId, args[2]);
+      this.persistenceFailure ??= { room, error };
+      this.sync.quarantine();
+      log.error("failed to commit a memory operation", { room, error: String(error) });
+      throw new PersistenceError(this.persistenceFailure.room, this.persistenceFailure.error);
+    }
+  }
+
+  finalizeMemoryOperation(...args: Parameters<MirrorStore["finalizeMemoryOperation"]>) {
+    this.assertHealthy();
+    let room = directoryRoom(this.config.workspaceId);
+    try {
+      const operation = this.store.memoryOperation(args[0]);
+      if (operation !== null) room = roomForDoc(this.config.workspaceId, operation.uuid);
+      return this.store.finalizeMemoryOperation(...args);
+    } catch (error) {
+      this.persistenceFailure ??= { room, error };
+      this.sync.quarantine();
+      log.error("failed to finalize a memory operation", { room, error: String(error) });
+      throw new PersistenceError(this.persistenceFailure.room, this.persistenceFailure.error);
+    }
+  }
+
   /** The sticky persistence failure, for diagnostics that must still answer. */
   persistenceError(): { room: string; message: string } | null {
     const failure = this.persistenceFailure;
