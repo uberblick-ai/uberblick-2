@@ -196,13 +196,21 @@ descriptions bear on your task.
 
 Whenever you learn a fact that cost time to find and will matter again, such
 as a tooling gotcha, an environment quirk or where something lives, save it:
-update the memory document that already holds it, or create one with
-`create_doc`, `kind: "memory"`, a title naming the fact and a one-line
-description. Set `agent` to the name above only for a fact just that agent
-needs; omit it for a fact every agent needs. Set `repository` only when the
-fact holds only in that repository. Change an existing memory's scope with
-`set_metadata`. Before you finish, check whether you learned such a fact and
-have not saved it yet.
+use `save_memory` with a title naming the fact, a one-line description and
+the full text. To replace an existing memory, read it with `get_doc` first
+and pass its memory id and version to `save_memory`, together with the full
+title, description, text and scope. Set `agent` to the name above only for a
+fact just that agent needs; omit it for a fact every agent needs. Set
+`repository` only when the fact holds only in that repository. An omitted
+scope field is general on replacement too. After a version refusal, merge
+your change into the returned current memory and save again with its version.
+Read returned look-alikes, merge a duplicate into the memory that should
+remain, then archive the duplicate with `archive_memory`. Both tools require
+an operation id: reuse it only to retry identical input, and choose a new one
+after merging or changing input. A retry of an operation whose memory was
+permanently deleted refuses with `doc_deleted`; it never recreates the memory.
+Before you finish, check whether you learned such a fact and have not saved
+it yet.
 
 The description opens with when the memory holds: runtime, headless or
 interactive, and operating system where it matters. Check that a memory holds

@@ -21,10 +21,26 @@ afterEach(async () => {
 it("directs agents to discover scoped memories at startup and whenever looking for memory", async () => {
   const rig = await local();
   const { text } = await rig.ok("get_help", { topic: "orientation" });
-  expect(text).toContain("Before starting work and whenever you look for a memory");
+  expect(text).toContain("Before work and whenever looking for memory");
   expect(text).toContain("call `get_memories` with your agent name and repository");
   expect(toolNamed("get_memories").description).toContain("Before starting work and whenever you look for a memory");
   expect(toolNamed("get_memories").description).toContain("with your agent name and repository");
+  expect(text).toContain("Write memories with `save_memory` and `archive_memory`");
+});
+
+it("teaches memory-only writes, version recovery and the permanent-deletion replay exception", () => {
+  const save = toolNamed("save_memory").details!;
+  for (const instruction of ["literal plain text", "not parsed as Markdown", "stale_memory", "currentMemory",
+    "new operation_id", "after settling with the hub", "has not arrived", "Similar", "archive_memory",
+    "operation_id_conflict", "Permanent deletion overrides replay", "doc_deleted", "similar_memories", "up to five",
+    "write records no result"])
+    expect(save, instruction).toContain(instruction);
+  const archive = toolNamed("archive_memory").details!;
+  for (const instruction of ["memory_required", "restore_doc", "MCP restart", "operation_id_conflict", "doc_deleted", "write records no result"])
+    expect(archive, instruction).toContain(instruction);
+  const memories = toolNamed("get_memories").details!;
+  expect(memories).toContain("Create and replace memories with save_memory");
+  expect(memories).toContain("merge into the returned currentMemory");
 });
 
 it("documents decision approval authority and zoned answer-time guidance", async () => {

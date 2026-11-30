@@ -407,12 +407,13 @@ it("advertises the server identity and instructions in initialize", async () => 
 it("serves the short startup orientation verbatim and directs clients to the complete help catalog", async () => {
   const rig = await local();
   const instructions = rig.client.getInstructions()!;
-  const corpusOrientation = "Uberblick holds documents, decisions and agent memories. " +
-    "Before starting work and whenever you look for a memory, call `get_memories` with your agent name and repository, then read relevant memories with `get_doc`. " +
-    "Before changes, search the corpus and read relevant documents and decisions with `get_doc`. " +
+  const corpusOrientation = "Uberblick holds pages, decisions and agent memories. " +
+    "Before work and whenever looking for memory, call `get_memories` with your agent name and repository; read them with `get_doc`. " +
+    "Write memories with `save_memory` and `archive_memory`. " +
+    "Before changes, search and read relevant pages and decisions with `get_doc`. " +
     "Ask before building against a decision in force. " +
     "`list_docs` lists regular pages; `kind: \"decision\"` lists decision topics. " +
-    "Read `get_help(edit_doc)` before document writes; follow failure recovery. Conventions live in the corpus.";
+    "Read `get_help(edit_doc)` before document writes; follow failure recovery. Corpus holds conventions.";
   expect(instructions.replace(/\s+/g, " ")).toContain(corpusOrientation);
   // Some clients repeat the instructions in every tool's description.
   expect(instructions.length).toBeLessThanOrEqual(700);

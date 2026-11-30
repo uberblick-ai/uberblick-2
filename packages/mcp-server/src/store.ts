@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { createDataDirectory } from "@uberblick/mcp-server/storage";
-import { directoryRoom, getWorkspaceName, listDeletedDirectoryUuids, settingsRoom } from "@uberblick/schema";
+import { DIRECTORY_DELETED_KEY, directoryRoom, getWorkspaceName, isDocId, listDeletedDirectoryUuids, settingsRoom } from "@uberblick/schema";
 import type { UpdateOriginMetadata } from "@uberblick/schema";
 import * as Y from "yjs";
 import type {
@@ -107,6 +107,34 @@ export interface SearchHit {
   /** Excerpt from a matching field, or the title when there is no excerpt. */
   snippet: string;
 }
+
+/** Per-computer replay evidence; deleted targets retain no result content. */
+export interface MemoryOperationRecord {
+  inputHash: string;
+  uuid: string;
+  deleted: boolean;
+  result: Record<string, unknown> | null;
+}
+
+export interface MemoryOperationUpdate {
+  room: string;
+  payload: Uint8Array;
+  metadata?: UpdateOriginMetadata;
+}
+
+export type MemoryOperationCommit =
+  | { status: "committed" | "replayed"; result: Record<string, unknown> }
+  | { status: "conflict" | "deleted"; uuid: string };
+
+export interface MemoryOperationDurability {
+  synced?: boolean;
+  hub?: unknown;
+  rooms?: unknown;
+}
+
+export type MemoryOperationFinalization =
+  | { status: "finalized"; result: Record<string, unknown> }
+  | { status: "deleted"; uuid: string };
 
 /**
  * Release only through the acknowledged local watermark; a quiet process must
@@ -243,6 +271,22 @@ CREATE TABLE IF NOT EXISTS sync_acknowledgements (
   room TEXT PRIMARY KEY,
   through_seq INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS memory_operations (
+  operation_id TEXT PRIMARY KEY,
+  input_hash TEXT NOT NULL,
+  uuid TEXT NOT NULL,
+  result TEXT,
+  finalized INTEGER NOT NULL DEFAULT 0,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS memory_operations_uuid ON memory_operations (uuid);
+CREATE TABLE IF NOT EXISTS memory_operation_similarities (
+  operation_id TEXT NOT NULL REFERENCES memory_operations(operation_id),
+  uuid TEXT NOT NULL,
+  PRIMARY KEY (operation_id, uuid)
+);
+CREATE INDEX IF NOT EXISTS memory_operation_similarities_uuid ON memory_operation_similarities (uuid);
 
 -- A pre-upgrade peer may still compact. Its snapshot and prune transaction
 -- must fail together until the raw rows have received hub acknowledgement.
@@ -502,6 +546,8 @@ export class MirrorStore {
   private detached = false;
 
   private fragmentPruneVersion: number | null = null;
+
+  private memoryDeletionDirectory: { doc: Y.Doc; throughSeq: number; pending: Set<string> } | null = null;
 
   /**
    * Wake after same-process commits: data_version detects only other connections,
@@ -789,25 +835,7 @@ export class MirrorStore {
     this.appendTx = transactional(
       this.db,
       (room: string, payload: Uint8Array, origin: UpdateOrigin, settingsResetSeq?: number, metadata?: UpdateOriginMetadata): number => {
-        this.assertWorkspacePresent();
-        if (settingsResetSeq !== undefined && settingsResetSeq !== (this.settingsReset()?.seq ?? 0)) {
-          throw new SettingsResetError();
-        }
-        const info = this.statements.append.run(
-          room,
-          payload,
-          origin,
-          Date.now(),
-        );
-        const seq = Number(info.lastInsertRowid);
-        if (metadata !== undefined) {
-          this.db.prepare("INSERT INTO update_origins (seq, metadata) VALUES (?, ?)")
-            .run(seq, JSON.stringify(metadata));
-        }
-        if (origin === "local") {
-          this.statements.markPending.run(room, seq);
-        }
-        return seq;
+        return this.appendRow(room, payload, origin, settingsResetSeq, metadata);
       },
       "immediate",
     );
@@ -962,6 +990,27 @@ export class MirrorStore {
   ): number {
     this.assertWorkspacePresent();
     const seq = this.appendTx(room, payload, origin, settingsResetSeq, metadata);
+    this.notifyAppend(room, origin);
+    return seq;
+  }
+
+  private appendRow(room: string, payload: Uint8Array, origin: UpdateOrigin,
+    settingsResetSeq?: number, metadata?: UpdateOriginMetadata): number {
+    this.assertWorkspacePresent();
+    if (settingsResetSeq !== undefined && settingsResetSeq !== (this.settingsReset()?.seq ?? 0)) {
+      throw new SettingsResetError();
+    }
+    const info = this.statements.append.run(room, payload, origin, Date.now());
+    const seq = Number(info.lastInsertRowid);
+    if (metadata !== undefined) {
+      this.db.prepare("INSERT INTO update_origins (seq, metadata) VALUES (?, ?)")
+        .run(seq, JSON.stringify(metadata));
+    }
+    if (origin === "local") this.statements.markPending.run(room, seq);
+    return seq;
+  }
+
+  private notifyAppend(room: string, origin: UpdateOrigin): void {
     for (const listener of [...this.appendListeners]) {
       try {
         listener(room, origin);
@@ -971,7 +1020,144 @@ export class MirrorStore {
         log.warn("an update-log append observer failed", error);
       }
     }
-    return seq;
+  }
+
+  memoryOperation(operationId: string): MemoryOperationRecord | null {
+    this.assertWorkspacePresent();
+    const row = this.db.prepare("SELECT input_hash, uuid, result, deleted FROM memory_operations WHERE operation_id = ?")
+      .get(operationId);
+    return row === undefined ? null : {
+      inputHash: String(row.input_hash), uuid: String(row.uuid), deleted: row.deleted === 1,
+      result: row.result === null ? null : JSON.parse(String(row.result)) as Record<string, unknown>,
+    };
+  }
+
+  /** Read detached authoring state inside commitMemoryOperation's writer lock. */
+  memoryOperationRoom(room: string): Uint8Array | null {
+    this.assertWorkspacePresent();
+    const snapshot = this.snapshot(room);
+    const updates = this.updatesAfter(room, snapshot?.throughSeq ?? 0).map(update => update.payload);
+    if (snapshot !== null) updates.unshift(snapshot.state);
+    return updates.length === 0 ? null : Y.mergeUpdates(updates);
+  }
+
+  /**
+   * The synchronous body stages detached Y docs, never live replicas. Their log
+   * rows, pending watermarks and replay result commit together before observers
+   * can publish them. A crash or thrown body therefore leaves all or none.
+   */
+  commitMemoryOperation(operationId: string, inputHash: string, uuid: string,
+    body: () => { result: Record<string, unknown>; updates: readonly MemoryOperationUpdate[] }): MemoryOperationCommit {
+    this.assertWorkspacePresent();
+    let committed: readonly MemoryOperationUpdate[] = [];
+    const outcome: MemoryOperationCommit = this.memoryOperationTransaction((): MemoryOperationCommit => {
+      this.purgeLearnedMemoryDeletions();
+      const previous = this.memoryOperation(operationId);
+      if (previous?.deleted) return { status: "deleted", uuid: previous.uuid };
+      if (previous !== null) {
+        if (previous.inputHash !== inputHash) return { status: "conflict", uuid: previous.uuid };
+        if (previous.result === null) throw new Error("Memory operation has no replay result");
+        return { status: "replayed", result: previous.result };
+      }
+      const staged = body();
+      for (const update of staged.updates) {
+        this.appendRow(update.room, update.payload, "local", undefined, update.metadata);
+      }
+      this.db.prepare("INSERT INTO memory_operations (operation_id, input_hash, uuid, result) VALUES (?, ?, ?, ?)")
+        .run(operationId, inputHash, uuid, JSON.stringify(staged.result));
+      const similar = staged.result.similar_memories;
+      if (Array.isArray(similar)) {
+        const statement = this.db.prepare("INSERT OR IGNORE INTO memory_operation_similarities (operation_id, uuid) VALUES (?, ?)");
+        for (const memory of similar) {
+          if (memory !== null && typeof memory === "object" && typeof memory.uuid === "string") {
+            statement.run(operationId, memory.uuid);
+          }
+        }
+      }
+      committed = staged.updates;
+      return { status: "committed", result: staged.result };
+    });
+    for (const update of committed) this.notifyAppend(update.room, "local");
+    return outcome;
+  }
+
+  /** The first completed acknowledgement becomes the durable public result. */
+  finalizeMemoryOperation(operationId: string, durability: MemoryOperationDurability): MemoryOperationFinalization {
+    this.assertWorkspacePresent();
+    return this.memoryOperationTransaction((): MemoryOperationFinalization => {
+      this.purgeLearnedMemoryDeletions();
+      const record = this.memoryOperation(operationId);
+      if (record === null) throw new Error("Memory operation has no committed result");
+      if (record.deleted) return { status: "deleted", uuid: record.uuid };
+      if (record.result === null) throw new Error("Memory operation has no replay result");
+      const finalized = this.db.prepare("SELECT finalized FROM memory_operations WHERE operation_id = ?").get(operationId);
+      if (finalized?.finalized === 1) return { status: "finalized", result: record.result };
+      // Caller state can predate a deletion. Only acknowledgement fields may
+      // join the currently sanitized result, never memory content or look-alikes.
+      const result = { ...record.result,
+        ...(durability.synced === undefined ? {} : { synced: durability.synced }),
+        ...(durability.hub === undefined ? {} : { hub: durability.hub }),
+        ...(durability.rooms === undefined ? {} : { rooms: durability.rooms }),
+      };
+      this.db.prepare("UPDATE memory_operations SET result = ?, finalized = 1 WHERE operation_id = ?")
+        .run(JSON.stringify(result), operationId);
+      return { status: "finalized", result };
+    });
+  }
+
+  /** A peer can publish a deletion mark before its own purge gets the writer lock. */
+  private purgeLearnedMemoryDeletions(): void {
+    const room = directoryRoom(this.workspaceId);
+    const snapshotSeq = this.snapshotThroughSeq(room) ?? 0;
+    const lastUpdate = this.db.prepare("SELECT MAX(seq) AS seq FROM updates WHERE room = ?").get(room);
+    const current = Math.max(snapshotSeq, Number(lastUpdate?.seq ?? 0));
+    let cache = this.memoryDeletionDirectory;
+    if (cache !== null && current < cache.throughSeq) {
+      this.clearMemoryDeletionDirectory();
+      cache = null;
+    }
+    if (cache === null) {
+      const doc = new Y.Doc();
+      const pending = new Set<string>();
+      const marks = doc.getMap<unknown>(DIRECTORY_DELETED_KEY);
+      marks.observe(event => {
+        for (const uuid of event.keysChanged) {
+          if (isDocId(uuid) && marks.get(uuid) === true) pending.add(uuid);
+        }
+      });
+      cache = { doc, throughSeq: 0, pending };
+      this.memoryDeletionDirectory = cache;
+    }
+    if (current === cache.throughSeq && cache.pending.size === 0) return;
+    if (snapshotSeq > cache.throughSeq) {
+      const snapshot = this.snapshot(room);
+      if (snapshot !== null) {
+        Y.applyUpdate(cache.doc, snapshot.state);
+        cache.throughSeq = snapshot.throughSeq;
+      }
+    }
+    for (const update of this.updatesAfter(room, cache.throughSeq)) {
+      Y.applyUpdate(cache.doc, update.payload);
+      cache.throughSeq = update.seq;
+    }
+    for (const deleted of cache.pending) {
+      if (this.hasMemoryOperationContent(deleted)) this.purgeMemoryOperations(deleted);
+    }
+    cache.pending.clear();
+  }
+
+  private memoryOperationTransaction<R>(body: () => R): R {
+    try { return transactional(this.db, body, "immediate")(); }
+    catch (error) {
+      // A cached mark must be replayed if its database purge rolled back.
+      this.clearMemoryDeletionDirectory();
+      throw error;
+    }
+  }
+
+  private clearMemoryDeletionDirectory(): void {
+    this.memoryDeletionDirectory?.doc.destroy();
+    this.memoryDeletionDirectory = null;
   }
 
   settingsReset(): SettingsReset | null {
@@ -1241,7 +1427,8 @@ export class MirrorStore {
     // FTS writers also commit doc_index; probing its unindexed UUID would scan
     // the entire search corpus on every refresh after a permanent deletion.
     // Absent copies need no write lock, including repeated checks for older peers.
-    if (!tables.some(([table, key, value]) => this.db.prepare(
+    const memoryContent = this.hasMemoryOperationContent(uuid);
+    if (!memoryContent && !tables.some(([table, key, value]) => this.db.prepare(
       `SELECT 1 FROM ${table} WHERE ${key} = ? LIMIT 1`,
     ).get(value) !== undefined)) return;
     transactional(this.db, () => {
@@ -1256,7 +1443,36 @@ export class MirrorStore {
       this.db.prepare("DELETE FROM sync_acknowledgements WHERE room = ?").run(room);
       this.db.prepare("DELETE FROM snapshots WHERE room = ?").run(room);
       this.db.prepare("DELETE FROM pending_rooms WHERE room = ?").run(room);
+      this.purgeMemoryOperations(uuid);
     }, "immediate")();
+  }
+
+  private hasMemoryOperationContent(uuid: string): boolean {
+    return this.db.prepare(
+      "SELECT 1 FROM memory_operations WHERE uuid = ? AND (result IS NOT NULL OR deleted = 0) LIMIT 1",
+    ).get(uuid) !== undefined || this.db.prepare(
+      "SELECT 1 FROM memory_operation_similarities WHERE uuid = ? LIMIT 1",
+    ).get(uuid) !== undefined;
+  }
+
+  private purgeMemoryOperations(uuid: string): void {
+    const related = this.db.prepare(
+      "SELECT o.operation_id, o.result FROM memory_operations o " +
+        "JOIN memory_operation_similarities s ON s.operation_id = o.operation_id " +
+        "WHERE s.uuid = ? AND o.uuid <> ? AND o.result IS NOT NULL",
+    ).all(uuid, uuid);
+    for (const row of related) {
+      const result = JSON.parse(String(row.result)) as Record<string, unknown>;
+      if (Array.isArray(result.similar_memories)) {
+        result.similar_memories = result.similar_memories.filter(memory =>
+          memory === null || typeof memory !== "object" || memory.uuid !== uuid);
+        this.db.prepare("UPDATE memory_operations SET result = ? WHERE operation_id = ?")
+          .run(JSON.stringify(result), String(row.operation_id));
+      }
+    }
+    this.db.prepare("UPDATE memory_operations SET result = NULL, deleted = 1 WHERE uuid = ?").run(uuid);
+    this.db.prepare("DELETE FROM memory_operation_similarities WHERE uuid = ? OR operation_id IN " +
+      "(SELECT operation_id FROM memory_operations WHERE uuid = ?)").run(uuid, uuid);
   }
 
   private pruneOrphanFragments(): void {
@@ -1318,6 +1534,20 @@ export class MirrorStore {
       kind: row.kind,
       description: row.description === "" ? null : row.description,
       snippet: row.snippet === "" ? row.title : row.snippet,
+    }));
+  }
+
+  /** Similarity is discovery over titles and descriptions, never a save gate. */
+  similarMemories(query: string, exclude: string): { uuid: string; title: string; description: string | null }[] {
+    this.assertWorkspacePresent();
+    const match = ftsQuery(query);
+    if (match === null) return [];
+    return this.db.prepare(
+      "SELECT f.uuid, d.title, d.description FROM docs_fts f JOIN doc_index d ON d.uuid = f.uuid " +
+        "WHERE docs_fts MATCH ? AND d.kind = 'memory' AND d.uuid <> ? " +
+        `ORDER BY ${SEARCH_RELEVANCE}, f.uuid LIMIT 5`,
+    ).all(`{title description}: (${match})`, exclude).map(row => ({
+      uuid: String(row.uuid), title: String(row.title), description: row.description === "" ? null : String(row.description),
     }));
   }
 
@@ -1566,6 +1796,7 @@ export class MirrorStore {
 
   /** Both server shutdown and the supplying owner may close; keep it idempotent. */
   close(): void {
+    this.clearMemoryDeletionDirectory();
     this.appendListeners.clear();
     this.history.close();
     try {

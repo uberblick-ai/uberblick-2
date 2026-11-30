@@ -380,7 +380,7 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false
     },
-    "description": "Read live metadata, blocks with edit-assertion rev hashes, table column_widths, comment threads and decision context. Creation time createdAt and decision entries' createdAt/updatedAt are ISO 8601 UTC strings when known and representable. Data lists collections/counts; use get_data for records. Use get_revision for a historical state.\n\nHelp: get_doc, edit_doc, workspaces, tool-contracts, decisions, markdown, data.",
+    "description": "Read live metadata, blocks with edit-assertion rev hashes, table column_widths, comment threads and decision context. Memories also return whole text and a version covering title, description, content and scope for save_memory. Creation time createdAt and decision entries' createdAt/updatedAt are ISO 8601 UTC strings when known and representable. Data lists collections/counts; use get_data for records. Use get_revision for a historical state.\n\nHelp: get_doc, edit_doc, workspaces, tool-contracts, decisions, markdown, data.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -786,6 +786,110 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "save_memory",
+    "title": "Save an agent memory",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Id for identical retries on this computer."
+        },
+        "uuid": {
+          "description": "Memory to replace; omit to create.",
+          "type": "string",
+          "format": "uuid"
+        },
+        "version": {
+          "description": "Required with uuid; read with get_doc.",
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Memory title."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "description": "Memory discovery text."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null clears description."
+        },
+        "text": {
+          "type": "string",
+          "description": "Complete literal plain text; replaces the body."
+        },
+        "agent": {
+          "type": "string",
+          "description": "Agent name; omit for all agents."
+        },
+        "repository": {
+          "type": "string",
+          "description": "Owner/name repository; omit for the workspace."
+        }
+      },
+      "required": [
+        "operation_id",
+        "title",
+        "description",
+        "text"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
+    },
+    "description": "Create or replace only a memory's title, description, literal text and scope. Replacement requires get_doc's version; stale_memory returns currentMemory to merge. Omitted scope is general. Merge returned similar_memories and archive duplicates; similarity never refuses. Same operation_id and input replays the successful result after restart. Learned permanent deletion instead refuses doc_deleted for its target and removes deleted look-alikes. Version checks see this replica after hub settle; unseen edits can still merge later.\n\nHelp: save_memory, get_memories, workspaces, tool-contracts.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "archive_memory",
+    "title": "Archive an agent memory",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Id for identical retries on this computer."
+        },
+        "uuid": {
+          "description": "Memory to archive.",
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "operation_id",
+        "uuid"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
+    },
+    "description": "Archive only a memory, hiding it from discovery and unpinning it; UUID reads and restore_doc keep working. Non-memory and unknown UUIDs refuse without writes. Same operation_id and input returns the first successful result after restart without another archive. Learned permanent deletion purges saved content and refuses doc_deleted.\n\nHelp: archive_memory, save_memory, get_memories, workspaces, tool-contracts.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
       "idempotentHint": true,
       "openWorldHint": false
     }

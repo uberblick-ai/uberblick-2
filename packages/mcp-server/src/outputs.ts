@@ -24,6 +24,14 @@ const memoryScope = {
   agent: z.string().optional().describe("Memory's optional agent name; absent means every agent."),
   repository: z.string().optional().describe("Memory's optional lowercase owner/name repository; absent means the whole workspace."),
 };
+const savedMemory = z.object({
+  uuid,
+  title: z.string(),
+  description,
+  text: z.string().describe("Whole-memory text accepted by save_memory."),
+  version: z.string().describe("Version of this memory's title, description, text and scope; supply it when replacing."),
+  ...memoryScope,
+}).strict();
 const decisionAuthority = {
   agentStance: z.boolean().optional(),
   decidedBy: z.string().optional(),
@@ -67,6 +75,10 @@ const touchedRoom = z.object({
 const multipleRoomDurability = {
   ...durability,
   rooms: z.array(touchedRoom).describe("Each independently persisted room touched; top-level synced is their conjunction."),
+};
+const memoryDurability = {
+  ...multipleRoomDurability,
+  rooms: z.array(touchedRoom).describe("Rooms committed with the operation record in one local transaction; each reports its hub acknowledgement separately."),
 };
 
 const tag = z.object({
@@ -464,6 +476,8 @@ export const outputSchemas = {
     uuid,
     createdAt: z.string().optional().describe("Creation time as an ISO 8601 UTC string on the creating replica's clock. Absent when unknown or unrepresentable."),
     rev: z.string().describe("Revision of the page's ordered block content, identical to the web status row. Applies to regular pages and decisions; excludes metadata and comments."),
+    version: z.string().optional().describe("Memory-only version covering title, description, text and scope; use it with save_memory rather than rev."),
+    text: z.string().optional().describe("Memory-only whole text accepted by save_memory."),
     title: z.string(),
     description,
     tldr,
@@ -515,6 +529,20 @@ export const outputSchemas = {
       updatedAt: listEntry.shape.updatedAt,
     }).strict()),
     hub,
+  }).strict(),
+  save_memory: z.object({
+    memory: savedMemory,
+    similar_memories: z.array(z.object({ uuid, title: z.string(), description, ...memoryScope }).strict())
+      .describe("Up to five other live memories whose title or description matches, in title-weighted relevance order; merge useful overlap and archive the duplicate. Deleted look-alikes are removed on replay."),
+    ...memoryDurability,
+  }).strict(),
+  archive_memory: z.object({
+    uuid,
+    title: z.string(),
+    records: z.array(z.string()),
+    archived: z.literal(true),
+    unpinned: z.literal(true),
+    ...memoryDurability,
   }).strict(),
   search: z.object({
     query: z.string(),

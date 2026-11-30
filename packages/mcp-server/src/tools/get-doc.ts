@@ -3,6 +3,7 @@ import { strictInput } from "../inputs.js";
 import { isoTimestamp } from "../timestamps.js";
 import { uuidArg } from "./schemas.js";
 import { READ, operation } from "./operation.js";
+import { memoryValue } from "./memory.js";
 
 export const inputSchema = strictInput({ uuid: uuidArg });
 
@@ -22,10 +23,12 @@ export const getDocOperation = operation(READ, inputSchema, (context, { uuid }, 
   const linked = meta.kind === "decision" ? [] : resolveDecisionTopics(directory).filter(topic =>
     !topic.archived && !relatedTopics.has(topic.topic) && topic.records.some(record => backlinks.has(record.uuid)));
   const anchors = resolveAnnotationAnchors(replica.doc);
+  const memory = meta.kind === "memory" ? memoryValue(replica.doc, uuid) : null;
   const result = {
     ...meta,
     ...(createdAt === undefined ? {} : { createdAt }),
     rev: docRev(replica.doc),
+    ...(memory === null ? {} : { version: memory.version, text: memory.text }),
     ...decisionAuthorityJson(replica),
     tags: documentTags(replica),
     room: replica.room,

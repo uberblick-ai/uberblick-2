@@ -58,6 +58,18 @@ interface Recovery {
  * when the unchanged call cannot succeed after a transient condition passes.
  */
 const RECOVERIES: Record<string, Recovery> = {
+  memory_required: {
+    recoveryClass: "manual",
+    guidance: "Choose a memory UUID from get_memories; these tools cannot write regular pages or decisions. Nothing was written.",
+  },
+  stale_memory: {
+    recoveryClass: "reread",
+    guidance: "Merge your change into currentMemory, then save_memory with its uuid and version and a new operation_id. Nothing was written.",
+  },
+  operation_id_conflict: {
+    recoveryClass: "manual",
+    guidance: "Use the original input to retry this operation, or a new operation_id for different input. Nothing was written.",
+  },
   memory_scope_unsupported: {
     recoveryClass: "manual",
     guidance: "Omit agent and repository on this document, or address or create a memory with kind: memory. Nothing was written.",

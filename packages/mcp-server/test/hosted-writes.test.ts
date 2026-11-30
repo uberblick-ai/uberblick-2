@@ -4,6 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { readOriginUpdate } from "@uberblick/schema";
 import { afterEach, expect, it, vi } from "vitest";
+import * as Y from "yjs";
 import { createMcpRuntime, type UberblickMcpRuntime } from "../src/server.js";
 import {
   cleanupTestResources, FailingStore, hubUrl, LIVE_HUB_SETTLE, startHub,
@@ -33,6 +34,15 @@ async function fixture(syncTimeoutMs: number = LIVE_HUB_SETTLE.syncTimeoutMs) {
   });
   const runtime = createMcpRuntime(config, { waitForWriteAcknowledgement: true });
   runtimes.push(runtime);
+  const { session, client, call } = await hostedClient(runtime);
+  const created = await call("create_doc", {
+    title: "Acknowledged hosted write", description: "Hosted writes wait for the hub.",
+    blocks: [{ type: "paragraph", text: "Original" }],
+  });
+  return { hub, config, runtime, session, client, call, created };
+}
+
+async function hostedClient(runtime: UberblickMcpRuntime) {
   const session = runtime.openSession();
   const client = new Client({ name: "hosted writes", version: "1" });
   clients.push(() => client.close());
@@ -44,11 +54,7 @@ async function fixture(syncTimeoutMs: number = LIVE_HUB_SETTLE.syncTimeoutMs) {
     expect(result.isError).not.toBe(true);
     return result.structuredContent;
   };
-  const created = await call("create_doc", {
-    title: "Acknowledged hosted write", description: "Hosted writes wait for the hub.",
-    blocks: [{ type: "paragraph", text: "Original" }],
-  });
-  return { hub, config, runtime, session, client, call, created };
+  return { session, client, call };
 }
 
 function holdUpdates(hub: Awaited<ReturnType<typeof startHub>>, room: string) {
@@ -90,6 +96,103 @@ it("acknowledges multi-room, document, sidebar and settings writes before replyi
   expect(await call("create_tag", { name: "hosted-write" }))
     .toMatchObject({ applied: true, synced: true });
   expect(runtime.store.pendingRooms()).toEqual([]);
+});
+
+it("replays the first acknowledged memory results exactly, including after restore and hosted runtime restart", async () => {
+  const { config, runtime, client, call } = await fixture();
+  const create = { operation_id: "hosted-memory-create", title: "Hosted recollection", description: "One replayable observation", text: "Original memory text" };
+  const created = await call("save_memory", create);
+  expect(created).toMatchObject({ applied: true, synced: true, memory: { text: create.text } });
+  expect(created.rooms).toHaveLength(2);
+  expect(created.rooms.every((room: { synced: boolean }) => room.synced)).toBe(true);
+  expect(await call("save_memory", create)).toEqual(created);
+  const replace = { ...created.memory, operation_id: "hosted-memory-replace", title: "Updated hosted recollection", text: "Replacement memory text" };
+  const replaced = await call("save_memory", replace);
+  expect(replaced).toMatchObject({ applied: true, synced: true, memory: { title: replace.title, text: replace.text } });
+  expect(replaced.rooms.every((room: { synced: boolean }) => room.synced)).toBe(true);
+  expect(await call("save_memory", replace)).toEqual(replaced);
+  const archive = { operation_id: "hosted-memory-archive", uuid: created.memory.uuid };
+  const archived = await call("archive_memory", archive);
+  expect(archived).toMatchObject({ applied: true, synced: true, archived: true });
+  expect(archived.rooms.every((room: { synced: boolean }) => room.synced)).toBe(true);
+  await call("restore_doc", { uuid: archive.uuid });
+  const beforeReplay = runtime.store.logSize();
+  expect(await call("archive_memory", archive)).toEqual(archived);
+  expect(runtime.store.logSize()).toBe(beforeReplay);
+  expect((await call("get_memories")).memories).toContainEqual(expect.objectContaining({ uuid: archive.uuid }));
+  await client.close();
+  await runtime.close();
+
+  const reopened = createMcpRuntime(config, { waitForWriteAcknowledgement: true });
+  runtimes.push(reopened);
+  const resumed = await hostedClient(reopened);
+  const beforeRestartReplay = reopened.store.logSize();
+  expect(await resumed.call("save_memory", create)).toEqual(created);
+  expect(await resumed.call("save_memory", replace)).toEqual(replaced);
+  expect(await resumed.call("archive_memory", archive)).toEqual(archived);
+  expect(reopened.store.logSize()).toBe(beforeRestartReplay);
+  expect((await resumed.call("get_doc", { uuid: archive.uuid })).text).toBe(replace.text);
+});
+
+it("keeps a memory's first unsynced result stable after its delayed acknowledgement arrives", async () => {
+  const { hub, runtime, call } = await fixture(1_000);
+  const create = await call("save_memory", { operation_id: "delayed-memory-create", title: "Delayed recollection", description: "Acknowledgement may arrive later", text: "Before the wait" });
+  const room = `${WORKSPACE}/${create.memory.uuid}`;
+  const held = holdUpdates(hub, room);
+  const replace = { ...create.memory, operation_id: "delayed-memory-replace", text: "After the wait" };
+  const write = call("save_memory", replace);
+  await held.entered;
+  const first = await write;
+  expect(first).toMatchObject({ applied: true, synced: false });
+  expect(first.rooms).toContainEqual(expect.objectContaining({ room, synced: false }));
+  held.release();
+  await waitUntil("the delayed memory update to reach the hub", () => {
+    runtime.replicas.refresh();
+    return runtime.store.pendingRooms().length === 0;
+  });
+  const beforeReplay = runtime.store.logSize();
+  expect(await call("save_memory", replace)).toEqual(first);
+  expect(runtime.store.logSize()).toBe(beforeReplay);
+});
+
+it("refuses a memory result when a peer permanently deletes the memory during the acknowledgement wait", async () => {
+  const { hub, runtime, config, call, client } = await fixture();
+  const create = await call("save_memory", { operation_id: "deleted-held-memory-create", title: "A removed recollection", description: "Deletion wins over an outstanding reply", text: "Earlier removed content" });
+  const uuid = create.memory.uuid;
+  const peer = await startServer(testConfig({ authSecret: TEST_SECRET, hubUrl: config.hubUrl, ...LIVE_HUB_SETTLE }));
+  clients.push(() => peer.close());
+  await waitUntil("the deleting peer to receive the memory", async () =>
+    (await peer.ok("get_memories")).memories.some((row: { uuid: string }) => row.uuid === uuid));
+  await waitUntil("the deleting peer's memory room to hydrate", () => peer.instance.replicas.hydrated(uuid));
+  const held = holdUpdates(hub, `${WORKSPACE}/${uuid}`);
+  const write = client.callTool({ name: "save_memory", arguments: {
+    ...create.memory, operation_id: "deleted-held-memory-replace", text: "This deleted content must never be returned",
+  } });
+  const finished = write.then(() => {}, () => {});
+  try {
+    await held.entered;
+    const written = Y.decodeStateVector(Y.encodeStateVector(runtime.replicas.directory().doc));
+    await waitUntil("the deleting peer to receive the held replacement's directory update", () => {
+      const received = Y.decodeStateVector(Y.encodeStateVector(peer.instance.replicas.directory().doc));
+      return [...written].every(([author, clock]) => (received.get(author) ?? 0) >= clock);
+    });
+    await peer.ok("archive_memory", { uuid, operation_id: "peer-deleting-held-memory" });
+    expect(await peer.instance.replicas.waitForSettled()).toMatchObject({ caughtUp: true });
+    await peer.ok("delete_doc", { uuid });
+    expect(await peer.instance.replicas.waitForSettled()).toMatchObject({ caughtUp: true });
+    await waitUntil("the waiting runtime to receive permanent deletion", () => runtime.replicas.isDeleted(uuid));
+    held.release();
+    const result = await write;
+    expect(result.isError).toBe(true);
+    const content = result.content as Array<{ type: string; text?: string }>;
+    expect(JSON.parse(content[0]!.text!)).toMatchObject({ error: "doc_deleted" });
+    expect(JSON.stringify(result)).not.toContain("This deleted content must never be returned");
+    expect(runtime.store.memoryOperation("deleted-held-memory-replace"))
+      .toMatchObject({ deleted: true, result: null });
+  } finally {
+    held.release();
+    await finished;
+  }
 });
 
 it("keeps the admitted call busy until the hub acknowledges its write", async () => {
