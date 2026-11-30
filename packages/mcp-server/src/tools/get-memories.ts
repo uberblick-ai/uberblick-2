@@ -3,7 +3,7 @@ import { strictInput } from "../inputs.js";
 import { isoTimestamp } from "../timestamps.js";
 import { READ, operation } from "./operation.js";
 import { memoryAgentArg, memoryOsArg, memoryRepositoryArg, memoryRuntimeArg, memoryScopeFilter, memorySessionArg } from "./schemas.js";
-import { memoryScopeJson } from "./memory.js";
+import { memoryScopeJson, memoryTraceJson } from "./memory.js";
 
 export const inputSchema = strictInput({
   agent: memoryAgentArg.optional().describe("The lowercase agent name to include, together with memories naming no agent. Omit to leave agents unfiltered."),
@@ -39,6 +39,8 @@ export const getMemoriesOperation = operation(READ, inputSchema, (context, args,
           title: entry.title,
           description: entry.description ?? null,
           ...memoryScopeJson(entry),
+          // known limit: directory traces may predate edits through other paths; revisit when the index can validate memory versions.
+          ...memoryTraceJson(entry),
           ...(updatedAt === undefined ? {} : { updatedAt }),
         };
       }),

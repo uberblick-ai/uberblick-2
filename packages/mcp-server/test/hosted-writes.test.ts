@@ -98,28 +98,59 @@ it("acknowledges multi-room, document, sidebar and settings writes before replyi
   expect(runtime.store.pendingRooms()).toEqual([]);
 });
 
-it("replays the first acknowledged memory results exactly, including after restore and hosted runtime restart", async () => {
+it("syncs memory attribution and replays acknowledged results exactly across restore and hosted restart", async () => {
   const { config, runtime, client, call } = await fixture();
-  const create = { operation_id: "hosted-memory-create", title: "Hosted recollection", description: "One replayable observation", text: "Original memory text" };
+  const source = { reference: "owner/repo#2749", run: "hosted-create" };
+  const create = { operation_id: "hosted-memory-create", title: "Hosted recollection", description: "One replayable observation", text: "Original memory text", source };
   const created = await call("save_memory", create);
   expect(created).toMatchObject({ applied: true, synced: true, memory: { text: create.text } });
   expect(created.rooms).toHaveLength(2);
   expect(created.rooms.every((room: { synced: boolean }) => room.synced)).toBe(true);
   expect(await call("save_memory", create)).toEqual(created);
-  const replace = { ...created.memory, operation_id: "hosted-memory-replace", title: "Updated hosted recollection", text: "Replacement memory text" };
+  expect(await call("get_doc", { uuid: created.memory.uuid })).toMatchObject({ source });
+  const replaceSource = { run: "hosted-replace" };
+  const replace = { ...created.memory, operation_id: "hosted-memory-replace", title: "Updated hosted recollection", text: "Replacement memory text", source: replaceSource };
   const replaced = await call("save_memory", replace);
   expect(replaced).toMatchObject({ applied: true, synced: true, memory: { title: replace.title, text: replace.text } });
   expect(replaced.rooms.every((room: { synced: boolean }) => room.synced)).toBe(true);
   expect(await call("save_memory", replace)).toEqual(replaced);
-  const archive = { operation_id: "hosted-memory-archive", uuid: created.memory.uuid };
+  const confirmation = { operation_id: "hosted-memory-confirm", uuid: replaced.memory.uuid, version: replaced.memory.version, confirm: true, source: { run: "hosted-confirm" } };
+  const confirmed = await call("save_memory", confirmation);
+  expect(confirmed).toMatchObject({ applied: true, synced: true, memory: replaced.memory });
+  expect(confirmed.rooms.every((room: { synced: boolean }) => room.synced)).toBe(true);
+  const confirmedDoc = await call("get_doc", { uuid: replaced.memory.uuid });
+  expect(confirmedDoc).toMatchObject({ source: replaceSource, confirmation: { confirmedAt: expect.any(String), source: confirmation.source } });
+
+  const peer = await startServer(testConfig({ authSecret: TEST_SECRET, hubUrl: config.hubUrl, ...LIVE_HUB_SETTLE }));
+  clients.push(() => peer.close());
+  await waitUntil("the peer to receive the confirmed memory", async () =>
+    (await peer.ok("get_memories")).memories.some((memory: { uuid: string; confirmation?: { source?: { run?: string } } }) =>
+      memory.uuid === replaced.memory.uuid && memory.confirmation?.source?.run === confirmation.source.run));
+  await waitUntil("the peer's confirmed memory room to hydrate", () => peer.instance.replicas.hydrated(replaced.memory.uuid));
+  expect(await peer.ok("get_doc", { uuid: replaced.memory.uuid })).toMatchObject({ source: replaceSource, confirmation: confirmedDoc.confirmation });
+
+  const archiveSource = { reference: "owner/repo#2751", run: "hosted-archive" };
+  const archive = { operation_id: "hosted-memory-archive", uuid: created.memory.uuid, source: archiveSource };
   const archived = await call("archive_memory", archive);
   expect(archived).toMatchObject({ applied: true, synced: true, archived: true });
   expect(archived.rooms.every((room: { synced: boolean }) => room.synced)).toBe(true);
+  expect(await call("get_doc", { uuid: archive.uuid })).toMatchObject({ source: replaceSource, confirmation: confirmedDoc.confirmation, archiveSource });
+  await waitUntil("the archive source to reach the peer", async () =>
+    (await peer.ok("get_doc", { uuid: archive.uuid })).archiveSource?.run === archiveSource.run);
   await call("restore_doc", { uuid: archive.uuid });
   const beforeReplay = runtime.store.logSize();
   expect(await call("archive_memory", archive)).toEqual(archived);
   expect(runtime.store.logSize()).toBe(beforeReplay);
   expect((await call("get_memories")).memories).toContainEqual(expect.objectContaining({ uuid: archive.uuid }));
+  expect(await call("get_doc", { uuid: archive.uuid })).not.toHaveProperty("archiveSource");
+  const latestConfirmation = { ...confirmation, operation_id: "hosted-memory-confirm-again", source: { run: "hosted-confirm-again" } };
+  const latestConfirmed = await call("save_memory", latestConfirmation);
+  const latestDoc = await call("get_doc", { uuid: archive.uuid });
+  expect(latestDoc).toMatchObject({ source: replaceSource, confirmation: { source: latestConfirmation.source } });
+  await waitUntil("the later confirmation and restore to reach the peer", async () => {
+    const memory = await peer.ok("get_doc", { uuid: archive.uuid });
+    return memory.confirmation?.source?.run === latestConfirmation.source.run && memory.archiveSource === undefined;
+  });
   await client.close();
   await runtime.close();
 
@@ -129,9 +160,12 @@ it("replays the first acknowledged memory results exactly, including after resto
   const beforeRestartReplay = reopened.store.logSize();
   expect(await resumed.call("save_memory", create)).toEqual(created);
   expect(await resumed.call("save_memory", replace)).toEqual(replaced);
+  expect(await resumed.call("save_memory", confirmation)).toEqual(confirmed);
+  expect(await resumed.call("save_memory", latestConfirmation)).toEqual(latestConfirmed);
   expect(await resumed.call("archive_memory", archive)).toEqual(archived);
   expect(reopened.store.logSize()).toBe(beforeRestartReplay);
-  expect((await resumed.call("get_doc", { uuid: archive.uuid })).text).toBe(replace.text);
+  expect(await resumed.call("get_doc", { uuid: archive.uuid })).toMatchObject({ text: replace.text, source: replaceSource, confirmation: latestDoc.confirmation });
+  expect(await resumed.call("get_doc", { uuid: archive.uuid })).not.toHaveProperty("archiveSource");
 });
 
 it("keeps a memory's first unsynced result stable after its delayed acknowledgement arrives", async () => {

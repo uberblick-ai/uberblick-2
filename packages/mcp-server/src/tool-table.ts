@@ -203,10 +203,9 @@ export const tools: readonly Tool[] = [
     name: "get_doc",
     title: "Read a document",
     description:
-      "Read live metadata, blocks with edit-assertion rev hashes, table column_widths, comment threads and decision context. " +
-      "Memories also return whole text and a version covering title, description, content and scope for save_memory. " +
-      "Creation time createdAt and decision entries' createdAt/updatedAt are ISO 8601 UTC strings when known and representable. " +
-      "Data lists collections/counts; use get_data for records. Use get_revision for a historical state.",
+      "Read metadata, blocks with edit revs/column_widths, comments, decisions and data counts. " +
+      "Memories add text, content/scope version and matching source/confirmation; archived ones add archiveSource. " +
+      "Timestamps are ISO 8601 UTC. get_data reads records; get_revision reads history.",
     input: getDocInput,
     operation: getDocOperation,
     example: { uuid },
@@ -356,10 +355,9 @@ export const tools: readonly Tool[] = [
     title: "Read the memory index",
     description:
       "Before starting work and whenever you look for a memory, call get_memories with your agent name, repository, runtime, os and session. " +
-      "Read the relevant memories with get_doc. Returns live memory UUIDs, titles, descriptions, optional " +
-      "scope, and last change from the directory without opening document rooms. Each supplied filter " +
-      "includes matching and unscoped memories; omitted filters leave that side unfiltered. No filters returns all " +
-      "live memories. complete:false means the directory has not fully arrived.",
+      "Read relevant UUIDs with get_doc. Directory rows: title, description, scope, updatedAt, source and confirmation. " +
+      "Traces may predate other edits; get_doc validates. Filters include matching/general memories; omitted means unfiltered. " +
+      "complete:false means incomplete directory.",
     input: getMemoriesInput,
     operation: getMemoriesOperation,
     example: { agent: "implementer", repository: "uberblick-ai/uberblick-2", runtime: "codex", os: "linux", session: "headless" },
@@ -370,16 +368,15 @@ export const tools: readonly Tool[] = [
     name: "save_memory",
     title: "Save an agent memory",
     description:
-      "Create or replace only a memory's title, description, literal text and scope. Replacement requires get_doc's " +
-      "version; stale_memory returns currentMemory to merge. Omitted scope is general. Merge returned similar_memories " +
-      "and archive duplicates; similarity never refuses. Same operation_id and input replays the successful result after restart. " +
-      "Learned permanent deletion instead refuses doc_deleted for its target and removes deleted look-alikes. " +
-      "Version checks see this replica after hub settle; unseen edits can still merge later.",
+      "Save memory content/scope, or confirm a read version with confirm:true and uuid/version. " +
+      "Name source each call; confirm memories relied on and found true. stale_memory returns currentMemory. " +
+      "Omitted scope is general; identical operation_id/input replays.",
     input: saveMemoryInput,
     operation: saveMemoryOperation,
     hints: { destructive: true, idempotent: true },
     example: { operation_id: "save-tooling-gotcha-1", title: "A reusable tooling gotcha", description: "When the gotcha applies.",
-      text: "The fact another agent should know.", agent: "implementer", repository: "uberblick-ai/uberblick-2" },
+      text: "The fact another agent should know.", agent: "implementer", repository: "uberblick-ai/uberblick-2",
+      source: { reference: "uberblick-ai/uberblick-2#123", run: "delivery-run-1" } },
     related: ["get_memories", ...documentContracts],
     details: toolHelpDetails.save_memory,
   }),
@@ -387,13 +384,13 @@ export const tools: readonly Tool[] = [
     name: "archive_memory",
     title: "Archive an agent memory",
     description:
-      "Archive only a memory, hiding it from discovery and unpinning it; UUID reads and restore_doc keep working. " +
-      "Non-memory and unknown UUIDs refuse without writes. Same operation_id and input returns the first successful result " +
-      "after restart without another archive. Learned permanent deletion purges saved content and refuses doc_deleted.",
+      "Archive only a memory, hiding discovery and unpinning; UUID reads and restore_doc remain. Name source each call. " +
+      "Identical operation_id/input replays; deletion overrides it.",
     input: archiveMemoryInput,
     operation: archiveMemoryOperation,
     hints: { destructive: true, idempotent: true },
-    example: { operation_id: "archive-merged-memory-1", uuid },
+    example: { operation_id: "archive-merged-memory-1", uuid,
+      source: { reference: "uberblick-ai/uberblick-2#123", run: "delivery-run-1" } },
     related: ["save_memory", "get_memories", ...documentContracts],
     details: toolHelpDetails.archive_memory,
   }),

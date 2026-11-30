@@ -1,9 +1,9 @@
-import { docRev, getDirectoryEntry, getMeta, listAnnotations, readDecisions, resolveAnnotationAnchors, resolveDecisionTopics, summarizeDocData } from "@uberblick/schema";
+import { docRev, getDirectoryEntry, getMeta, isDirectoryEntryArchived, listAnnotations, readDecisions, resolveAnnotationAnchors, resolveDecisionTopics, summarizeDocData } from "@uberblick/schema";
 import { strictInput } from "../inputs.js";
 import { isoTimestamp } from "../timestamps.js";
 import { uuidArg } from "./schemas.js";
 import { READ, operation } from "./operation.js";
-import { memoryValue } from "./memory.js";
+import { memoryTraceJson, memoryValue } from "./memory.js";
 
 export const inputSchema = strictInput({ uuid: uuidArg });
 
@@ -12,7 +12,11 @@ export const getDocOperation = operation(READ, inputSchema, (context, { uuid }, 
 
   const replica = requireDoc(uuid);
   // `governs` stays stored for released clients; `related` names every page.
-  const { governs: _governs, ...meta } = getMeta(replica.doc, replica.id);
+  const {
+    governs: _governs,
+    memorySource, memorySourceVersion, memoryConfirmation, memoryArchiveSource,
+    ...meta
+  } = getMeta(replica.doc, replica.id);
   const collections = summarizeDocData(replica.doc);
   const directory = replicas.directory().doc;
   const createdAt = isoTimestamp(getDirectoryEntry(directory, uuid)?.createdAt);
@@ -28,7 +32,11 @@ export const getDocOperation = operation(READ, inputSchema, (context, { uuid }, 
     ...meta,
     ...(createdAt === undefined ? {} : { createdAt }),
     rev: docRev(replica.doc),
-    ...(memory === null ? {} : { version: memory.version, text: memory.text }),
+    ...(memory === null ? {} : {
+      version: memory.version, text: memory.text,
+      ...memoryTraceJson({ memorySource, memorySourceVersion, memoryConfirmation }, memory.version),
+      ...(memoryArchiveSource !== undefined && isDirectoryEntryArchived(directory, uuid) ? { archiveSource: memoryArchiveSource } : {}),
+    }),
     ...decisionAuthorityJson(replica),
     tags: documentTags(replica),
     room: replica.room,
