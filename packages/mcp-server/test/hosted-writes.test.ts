@@ -4,6 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { readOriginUpdate } from "@uberblick/schema";
 import { afterEach, expect, it, vi } from "vitest";
+import * as Y from "yjs";
 import { createMcpRuntime, type UberblickMcpRuntime } from "../src/server.js";
 import {
   cleanupTestResources, FailingStore, hubUrl, LIVE_HUB_SETTLE, startHub,
@@ -162,24 +163,36 @@ it("refuses a memory result when a peer permanently deletes the memory during th
   clients.push(() => peer.close());
   await waitUntil("the deleting peer to receive the memory", async () =>
     (await peer.ok("get_memories")).memories.some((row: { uuid: string }) => row.uuid === uuid));
+  await waitUntil("the deleting peer's memory room to hydrate", () => peer.instance.replicas.hydrated(uuid));
   const held = holdUpdates(hub, `${WORKSPACE}/${uuid}`);
   const write = client.callTool({ name: "save_memory", arguments: {
     ...create.memory, operation_id: "deleted-held-memory-replace", text: "This deleted content must never be returned",
   } });
-  await held.entered;
-  await peer.ok("archive_memory", { uuid, operation_id: "peer-deleting-held-memory" });
-  expect(await peer.instance.replicas.waitForSettled()).toMatchObject({ caughtUp: true });
-  await peer.ok("delete_doc", { uuid });
-  expect(await peer.instance.replicas.waitForSettled()).toMatchObject({ caughtUp: true });
-  await waitUntil("the waiting runtime to receive permanent deletion", () => runtime.replicas.isDeleted(uuid));
-  held.release();
-  const result = await write;
-  expect(result.isError).toBe(true);
-  const content = result.content as Array<{ type: string; text?: string }>;
-  expect(JSON.parse(content[0]!.text!)).toMatchObject({ error: "doc_deleted" });
-  expect(JSON.stringify(result)).not.toContain("This deleted content must never be returned");
-  expect(runtime.store.memoryOperation("deleted-held-memory-replace"))
-    .toMatchObject({ deleted: true, result: null });
+  const finished = write.then(() => {}, () => {});
+  try {
+    await held.entered;
+    const written = Y.decodeStateVector(Y.encodeStateVector(runtime.replicas.directory().doc));
+    await waitUntil("the deleting peer to receive the held replacement's directory update", () => {
+      const received = Y.decodeStateVector(Y.encodeStateVector(peer.instance.replicas.directory().doc));
+      return [...written].every(([author, clock]) => (received.get(author) ?? 0) >= clock);
+    });
+    await peer.ok("archive_memory", { uuid, operation_id: "peer-deleting-held-memory" });
+    expect(await peer.instance.replicas.waitForSettled()).toMatchObject({ caughtUp: true });
+    await peer.ok("delete_doc", { uuid });
+    expect(await peer.instance.replicas.waitForSettled()).toMatchObject({ caughtUp: true });
+    await waitUntil("the waiting runtime to receive permanent deletion", () => runtime.replicas.isDeleted(uuid));
+    held.release();
+    const result = await write;
+    expect(result.isError).toBe(true);
+    const content = result.content as Array<{ type: string; text?: string }>;
+    expect(JSON.parse(content[0]!.text!)).toMatchObject({ error: "doc_deleted" });
+    expect(JSON.stringify(result)).not.toContain("This deleted content must never be returned");
+    expect(runtime.store.memoryOperation("deleted-held-memory-replace"))
+      .toMatchObject({ deleted: true, result: null });
+  } finally {
+    held.release();
+    await finished;
+  }
 });
 
 it("keeps the admitted call busy until the hub acknowledges its write", async () => {

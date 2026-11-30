@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createTeamHub } from "@uberblick/hub/team";
 import { issueCredential } from "@uberblick/hub/test-device-credentials";
-import { getMeta, isDirectoryEntryArchived } from "@uberblick/schema";
+import { getBlocks, getMeta, isDirectoryEntryArchived } from "@uberblick/schema";
 import { afterEach, expect, it, vi } from "vitest";
 import type { McpConfig } from "../src/config.js";
 import { writeHubLogin } from "../src/auth-store.js";
@@ -140,9 +140,16 @@ it("retains replaced title and text in hub history, then purges peer-deleted ope
     const seen = new Set((await peer.ok("get_memories")).memories.map((row: { uuid: string }) => row.uuid));
     return [created.memory.uuid, similar.lookalike.uuid, similar.result.memory.uuid].every(uuid => seen.has(uuid));
   });
+  await waitUntil("the peer's target memory room to hydrate after directory discovery", () =>
+    peer.instance.replicas.hydrated(created.memory.uuid));
   const firstRead = await peer.ok("get_doc", { uuid: created.memory.uuid });
-  await peer.ok("save_memory", { ...created.memory, version: firstRead.version, operation_id: "peer-intervention", title: "Peer changed aster", text: "Peer replacement text" });
+  const peerChange = { ...created.memory, version: firstRead.version, operation_id: "peer-intervention", title: "Peer changed aster", text: "Peer replacement text" };
+  await peer.ok("save_memory", peerChange);
   await settled(peer);
+  await waitUntil("the writer to receive the peer's replacement title and text", () => {
+    const doc = writer.instance.replicas.replica(created.memory.uuid).doc;
+    return getMeta(doc).title === peerChange.title && getBlocks(doc).some(block => block.text === peerChange.text);
+  });
   const current = await writer.ok("get_doc", { uuid: created.memory.uuid });
   const replace = { ...created.memory, version: current.version, operation_id: "peer-replace", title: "Final aster guidance", text: "Writer replacement text" };
   await writer.ok("save_memory", replace);
