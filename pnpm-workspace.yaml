@@ -33,6 +33,10 @@ overrides:
   y-protocols: 1.0.7
   y-prosemirror: 1.3.7
 
+  # 1.43 changes native selection handling and regresses editor caret, link and
+  # comparison-drag behavior. Revisit when those browser contracts pass on it.
+  prosemirror-view: 1.42.9
+
   # SDK schema conversion defines the tools/list golden; bumps must be deliberate.
   "@modelcontextprotocol/sdk": 1.32.1
 
