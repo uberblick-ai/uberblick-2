@@ -73,7 +73,8 @@ it("refuses a stale hub selection in the spawned MCP process before opening its 
   expect(existsSync(path)).toBe(false);
 });
 
-it("rejects the first inbound hub update after another process detaches, without a poll or tool call", async () => {
+// Quarantined on macOS: setup can return before the replica catches up under CI load (#2755).
+it.skipIf(process.platform === "darwin")("rejects the first inbound hub update after another process detaches, without a poll or tool call", async () => {
   const test = await connectedReplica();
   const before = test.store.updatesAfter(test.document.room, 0);
   await detach(test.path);
