@@ -114,13 +114,8 @@ export function commitMemoryCall(
   const rooms = new MemoryRooms(context);
   try {
     const committed = context.replicas.commitMemoryOperation(args.operation_id, hash, uuid, () => {
-      try {
-        const result = build(rooms);
-        return { result, updates: rooms.updates() };
-      } catch (error) {
-        if (!(error instanceof ToolError)) throw error;
-        return { result: { memoryFailure: { code: error.code, message: error.message, detail: error.detail } }, updates: [] };
-      }
+      const result = build(rooms);
+      return { result, updates: rooms.updates() };
     });
     if (committed.status === "deleted") {
       throw new ToolError("doc_deleted", `Memory ${committed.uuid} was permanently deleted`, { uuid: committed.uuid });
@@ -135,10 +130,6 @@ export function commitMemoryCall(
     }
     const result = record?.result;
     if (result === null || result === undefined) throw new Error("Missing committed memory result");
-    if ("memoryFailure" in result) {
-      const failure = result.memoryFailure as { code: string; message: string; detail: Record<string, unknown> };
-      throw new ToolError(failure.code, failure.message, failure.detail);
-    }
     return new MemoryResult(result, context, args.operation_id);
   } finally {
     rooms.close();

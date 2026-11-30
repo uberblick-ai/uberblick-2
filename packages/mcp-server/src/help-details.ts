@@ -459,11 +459,12 @@ export const toolHelpDetails = {
     "this replica after settling with the hub: a change from another replica that has not arrived, including an " +
     "offline edit, is unseen and can merge later under ordinary Hub sync conflict rules. Earlier title and text " +
     "remain in automatic history; description and scope are not part of revision history.\n\n" +
-    "Every successful save returns memory and similar_memories: other live memories matching words in the saved " +
-    "title or description. Similarity is advice and never refuses the save. Read a look-alike, merge overlapping " +
+    "Every successful save returns memory and similar_memories: up to five other live memories matching words in " +
+    "the saved title or description, in title-weighted relevance order. Similarity is advice and never refuses the save. Read a look-alike, merge overlapping " +
     "facts into one memory with its current version, then archive the duplicate with archive_memory.\n\n" +
     "Supply a new operation_id for each intended operation. Repeating its identical input on this computer returns " +
-    "the first result without writing again, including after the MCP server restarts. Reusing an operation_id with " +
+    "the first successful result without writing again, including after the MCP server restarts. A refusal before a " +
+    "write records no result; follow recovery and retry identical input with the same operation_id. Reusing an operation_id with " +
     "different input refuses with operation_id_conflict. Permanent deletion overrides replay: once this replica " +
     "learns that the target memory was deleted, its operation records retain none of that memory's content and a " +
     "retry refuses with doc_deleted without recreating it. A deleted memory is also removed from replayed " +
@@ -476,7 +477,8 @@ export const toolHelpDetails = {
     "without writes. Directory and sidebar log writes and the operation record commit in one local transaction; " +
     "results report each room's hub acknowledgement separately.\n\n" +
     "The operation_id makes this archive replayable on this computer, including after an MCP restart. Repeating " +
-    "the same operation_id and input returns its first result and does not archive or unpin again. Different " +
+    "the same operation_id and input returns its first successful result and does not archive or unpin again. " +
+    "A refusal before a write records no result; follow recovery and retry identical input with the same operation_id. Different " +
     "input with that id refuses with operation_id_conflict. Permanent deletion is the exception: once this replica " +
     "learns the memory was deleted, the operation keeps none of its content and retries refuse with doc_deleted.",
   search:

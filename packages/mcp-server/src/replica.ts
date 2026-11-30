@@ -55,6 +55,7 @@ import type { Block, CardPart, CommentAttribution, DocMeta, GitHubItemObservatio
 import type { McpConfig } from "./config.js";
 import { closeDocumentHistory } from "./revision-client.js";
 import { log } from "./log.js";
+import { ToolError } from "./failures.js";
 import { collectReplicaSyncState } from "./status.js";
 import type { MirrorStore, PendingRoom, UpdateOrigin } from "./store.js";
 import { SettingsResetError, WorkspaceDetachedError, WorkspaceRemovedError } from "./store.js";
@@ -328,6 +329,8 @@ export class Replicas {
     try {
       return this.store.commitMemoryOperation(...args);
     } catch (error) {
+      // Expected refusals abort detached staging without making live state unsafe.
+      if (error instanceof ToolError) throw error;
       const room = roomForDoc(this.config.workspaceId, args[2]);
       this.persistenceFailure ??= { room, error };
       this.sync.quarantine();

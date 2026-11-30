@@ -1545,7 +1545,7 @@ export class MirrorStore {
     return this.db.prepare(
       "SELECT f.uuid, d.title, d.description FROM docs_fts f JOIN doc_index d ON d.uuid = f.uuid " +
         "WHERE docs_fts MATCH ? AND d.kind = 'memory' AND d.uuid <> ? " +
-        `ORDER BY ${SEARCH_RELEVANCE}, f.uuid`,
+        `ORDER BY ${SEARCH_RELEVANCE}, f.uuid LIMIT 5`,
     ).all(`{title description}: (${match})`, exclude).map(row => ({
       uuid: String(row.uuid), title: String(row.title), description: row.description === "" ? null : String(row.description),
     }));

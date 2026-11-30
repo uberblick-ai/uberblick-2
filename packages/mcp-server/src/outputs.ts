@@ -533,7 +533,7 @@ export const outputSchemas = {
   save_memory: z.object({
     memory: savedMemory,
     similar_memories: z.array(z.object({ uuid, title: z.string(), description, ...memoryScope }).strict())
-      .describe("Other live memories whose title or description matches; merge useful overlap and archive the duplicate. Deleted look-alikes are removed on replay."),
+      .describe("Up to five other live memories whose title or description matches, in title-weighted relevance order; merge useful overlap and archive the duplicate. Deleted look-alikes are removed on replay."),
     ...memoryDurability,
   }).strict(),
   archive_memory: z.object({

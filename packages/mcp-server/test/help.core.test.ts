@@ -32,10 +32,11 @@ it("teaches memory-only writes, version recovery and the permanent-deletion repl
   const save = toolNamed("save_memory").details!;
   for (const instruction of ["literal plain text", "not parsed as Markdown", "stale_memory", "currentMemory",
     "new operation_id", "after settling with the hub", "has not arrived", "Similar", "archive_memory",
-    "operation_id_conflict", "Permanent deletion overrides replay", "doc_deleted", "similar_memories"])
+    "operation_id_conflict", "Permanent deletion overrides replay", "doc_deleted", "similar_memories", "up to five",
+    "write records no result"])
     expect(save, instruction).toContain(instruction);
   const archive = toolNamed("archive_memory").details!;
-  for (const instruction of ["memory_required", "restore_doc", "MCP restart", "operation_id_conflict", "doc_deleted"])
+  for (const instruction of ["memory_required", "restore_doc", "MCP restart", "operation_id_conflict", "doc_deleted", "write records no result"])
     expect(archive, instruction).toContain(instruction);
   const memories = toolNamed("get_memories").details!;
   expect(memories).toContain("Create and replace memories with save_memory");

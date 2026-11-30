@@ -74,7 +74,9 @@ it("versions title, description, all body text and both scope fields, returning 
   expect(replacement.memory).not.toHaveProperty("agent");
   expect(replacement.memory).not.toHaveProperty("repository");
   expect((await rig.ok("get_memories", { agent: "implementer", repository: "owner/repo" })).memories).toContainEqual(expect.objectContaining({ uuid: memory.uuid }));
-  expect(await rig.call("save_memory", args)).toEqual(refused);
+  expect(await rig.call("save_memory", args)).toMatchObject({
+    isError: true, payload: { error: "stale_memory", currentMemory: replacement.memory },
+  });
 });
 
 it("replays create, replacement and archive without reapplying, rejects changed input and lets restore win over archive retry", async () => {

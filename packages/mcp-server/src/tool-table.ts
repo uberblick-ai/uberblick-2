@@ -372,7 +372,7 @@ export const tools: readonly Tool[] = [
     description:
       "Create or replace only a memory's title, description, literal text and scope. Replacement requires get_doc's " +
       "version; stale_memory returns currentMemory to merge. Omitted scope is general. Merge returned similar_memories " +
-      "and archive duplicates; similarity never refuses. Same operation_id and input replays the result after restart. " +
+      "and archive duplicates; similarity never refuses. Same operation_id and input replays the successful result after restart. " +
       "Learned permanent deletion instead refuses doc_deleted for its target and removes deleted look-alikes. " +
       "Version checks see this replica after hub settle; unseen edits can still merge later.",
     input: saveMemoryInput,
@@ -388,7 +388,7 @@ export const tools: readonly Tool[] = [
     title: "Archive an agent memory",
     description:
       "Archive only a memory, hiding it from discovery and unpinning it; UUID reads and restore_doc keep working. " +
-      "Non-memory and unknown UUIDs refuse without writes. Same operation_id and input returns the first result " +
+      "Non-memory and unknown UUIDs refuse without writes. Same operation_id and input returns the first successful result " +
       "after restart without another archive. Learned permanent deletion purges saved content and refuses doc_deleted.",
     input: archiveMemoryInput,
     operation: archiveMemoryOperation,

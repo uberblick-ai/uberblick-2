@@ -82,6 +82,40 @@ describe("derived GitHub references", () => {
 });
 
 describe("memory similarity discovery", () => {
+  it("bounds realistic-vocabulary matches and puts a reworded duplicate first", () => {
+    const opened = store(":memory:");
+    const memories = [
+      ["GitHub CI: read completed job logs before the workflow ends",
+        "Any runtime on Linux: gh run view refuses logs during an active workflow; read completed job logs through the jobs REST endpoint."],
+      ["Headless runs: gh api graphql queries are denied as brace expansion",
+        "Headless Claude delivery runs: use gh REST endpoints to read issue relationships."],
+      ["MCP cached write results need the hosted acknowledgement output",
+        "Any runtime, headless or interactive: hosted acknowledgement changes durability after the operation returns."],
+      ["Tests that release and rebind a port must pick it below the ephemeral range",
+        "Vitest suites, any runtime on Linux and macOS: a released port can be taken by a parallel test."],
+      ["MCP tool additions: shared contract probes enumerate tools and refusal codes",
+        "MCP tool implementation gotcha: integration outputs and failures tests enumerate the whole surface."],
+      ["Codex MCP tool filtering uses a per-server enabled_tools allowlist",
+        "Codex CLI sessions, headless or interactive: a per-server list can restrict tools offered to reviewer roles."],
+      ["MCP search cache: source cuts can suppress reclassification after a code change",
+        "Any runtime: unchanged source cuts suppress derived index rebuilds, so repair existing rows without an edit."],
+      ["Schema compatibility probes: run the released schema against a candidate inside the review image",
+        "Any runtime on Linux: pipe a tar of schema source and a probe into docker run without host mounts."],
+    ] as const;
+    for (const [index, [title, description]] of memories.entries()) {
+      opened.indexDoc({ uuid: `memory-${index}`, title, description, kind: "memory", tags: [], links: [], body: "" }, 1);
+    }
+    const duplicate = opened.similarMemories(
+      "Headless runs: GitHub job logs are readable before the workflow finishes. " +
+      "Any runtime on Linux: use the jobs REST endpoint to read completed logs while a workflow is active.", "new");
+    expect(duplicate).toHaveLength(5);
+    expect(duplicate[0]?.uuid).toBe("memory-0");
+    const unrelated = opened.similarMemories(
+      "Docker review image lacks git credentials. Any runtime, Linux: the review container cannot authenticate a git push.", "new");
+    expect(unrelated.length).toBeLessThanOrEqual(5);
+    expect(opened.similarMemories("Platypus wombat", "new")).toEqual([]);
+  });
+
   it("matches titles and descriptions without leaking body-only hits or ordinary pages", () => {
     const opened = store(":memory:");
     const memory = { uuid: UUID, title: "Unrelated", description: "A saved retry fact", kind: "memory" as const,
