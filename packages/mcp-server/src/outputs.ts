@@ -27,6 +27,17 @@ const memoryScope = {
   os: z.string().optional().describe("Memory's optional operating system; absent means every operating system."),
   session: z.string().optional().describe("Memory's optional session type; absent means every session."),
 };
+const memorySource = z.object({
+  reference: z.string().optional().describe("Caller-stated GitHub issue or PR as owner/name#number."),
+  run: z.string().optional().describe("Caller-stated run identifier."),
+}).strict();
+const memoryTrace = {
+  source: memorySource.optional().describe("Source of the last memory-tool content write; absent when none was named or attribution is stale."),
+  confirmation: z.object({
+    confirmedAt: z.string().describe("Last confirmation time as ISO 8601 UTC on the confirming computer's clock."),
+    source: memorySource.optional().describe("Source that last confirmed this memory, when named."),
+  }).strict().optional(),
+};
 const savedMemory = z.object({
   uuid,
   title: z.string(),
@@ -481,6 +492,8 @@ export const outputSchemas = {
     rev: z.string().describe("Revision of the page's ordered block content, identical to the web status row. Applies to regular pages and decisions; excludes metadata and comments."),
     version: z.string().optional().describe("Memory-only version covering title, description, text and scope; use it with save_memory rather than rev."),
     text: z.string().optional().describe("Memory-only whole text accepted by save_memory."),
+    ...memoryTrace,
+    archiveSource: memorySource.optional().describe("Source that archived a memory; shown only while archived."),
     title: z.string(),
     description,
     tldr,
@@ -530,6 +543,7 @@ export const outputSchemas = {
       description,
       ...memoryScope,
       updatedAt: listEntry.shape.updatedAt,
+      ...memoryTrace,
     }).strict()),
     hub,
   }).strict(),

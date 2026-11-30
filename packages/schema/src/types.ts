@@ -1,4 +1,5 @@
 import type { FigmaFields } from "./providers/figma.js";
+import type { MemoryTraceFields } from "./memory.js";
 
 /** Block types. The set is closed; a block type is a Y.XmlElement nodeName. */
 export const BLOCK_TYPES = [
@@ -226,7 +227,7 @@ export interface CodeCheck {
 export type CodeCheckInput = Omit<CodeCheck, "checked_at">;
 
 /** Document metadata. Identity is the uuid; title and tags are display data. */
-export interface DocMeta {
+export interface DocMeta extends MemoryTraceFields {
   uuid: string;
   title: string;
   /**
@@ -368,7 +369,7 @@ export interface AnnotationRange {
 }
 
 /** An entry in the directory doc: a discovery stub for one document. */
-export interface DirectoryEntry {
+export interface DirectoryEntry extends MemoryTraceFields {
   uuid: string;
   title: string;
   /** Catalog tag UUIDs, or provisional name strings that catalog-aware reads omit. */

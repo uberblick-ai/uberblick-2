@@ -38,14 +38,17 @@ async function settled(rig: Rig): Promise<void> {
 }
 
 async function targetOperations(rig: Rig, prefix: string) {
-  const create = memory(`${prefix}-create`);
+  const source = { reference: "uberblick-ai/uberblick-2#2749", run: `${prefix}-writer` };
+  const create = memory(`${prefix}-create`, { source });
   const created = await rig.ok("save_memory", create);
-  const replace = { ...created.memory, operation_id: `${prefix}-replace`, title: "Changed aster guidance", text: "Replacement retained text" };
+  const replace = { ...created.memory, operation_id: `${prefix}-replace`, title: "Changed aster guidance", text: "Replacement retained text", source };
   const replaced = await rig.ok("save_memory", replace);
-  const archive = { uuid: created.memory.uuid, operation_id: `${prefix}-archive` };
+  const confirm = { uuid: created.memory.uuid, version: replaced.memory.version, confirm: true, operation_id: `${prefix}-confirm`, source: { run: `${prefix}-confirmer` } };
+  const confirmed = await rig.ok("save_memory", confirm);
+  const archive = { uuid: created.memory.uuid, operation_id: `${prefix}-archive`, source: { run: `${prefix}-archiver` } };
   const archived = await rig.ok("archive_memory", archive);
   return { uuid: created.memory.uuid, calls: [
-    ["save_memory", create, created], ["save_memory", replace, replaced], ["archive_memory", archive, archived],
+    ["save_memory", create, created], ["save_memory", replace, replaced], ["save_memory", confirm, confirmed], ["archive_memory", archive, archived],
   ] as const };
 }
 
@@ -76,7 +79,11 @@ it("replays committed operations after restart and purges local deletion content
   const similar = await lookalikeOperations(rig, "local");
   await rig.close();
   rig = await server(config);
-  expect(await rig.ok("get_doc", { uuid: target.uuid })).toMatchObject({ runtime: "codex", os: "linux", session: "headless" });
+  expect(await rig.ok("get_doc", { uuid: target.uuid })).toMatchObject({
+    runtime: "codex", os: "linux", session: "headless",
+    source: { reference: "uberblick-ai/uberblick-2#2749", run: "local-writer" },
+    confirmation: { source: { run: "local-confirmer" } }, archiveSource: { run: "local-archiver" },
+  });
   const beforeReplay = rig.instance.store.logSize();
   for (const [tool, input, result] of target.calls) expect(await rig.ok(tool, input)).toEqual(result);
   expect(await rig.ok("save_memory", similar.input)).toEqual(similar.result);

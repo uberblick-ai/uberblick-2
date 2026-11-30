@@ -1,10 +1,38 @@
-import { getBlocksWithInline, getDirectoryEntry, getMeta, isDirectoryEntryArchived, isDirectoryEntryDeleted, roomForDoc } from "@uberblick/schema";
+import { getBlocksWithInline, getDirectoryEntry, getMeta, isDirectoryEntryArchived, isDirectoryEntryDeleted, normalizeMemorySource, roomForDoc } from "@uberblick/schema";
+import type { MemoryConfirmation, MemorySource } from "@uberblick/schema";
 import { createHash } from "node:crypto";
 import * as Y from "yjs";
+import { z } from "zod";
 import { ToolError } from "../failures.js";
+import { isoTimestamp } from "../timestamps.js";
 import { PersistenceError } from "../replica.js";
 import { WorkspaceDetachedError, WorkspaceRemovedError } from "../store.js";
 import type { ToolContext } from "./context.js";
+
+export const memorySourceArg = z.object({
+  reference: z.string().optional().describe("owner/name#number."),
+  run: z.string().optional().describe("1–128 letters, digits, hyphens or underscores."),
+}).strict().transform((value, ctx) => {
+  const source = normalizeMemorySource(value);
+  if (source !== null) return source;
+  ctx.addIssue({ code: "custom", message: "Source needs a valid owner/name#positive-number reference, a run token, or both." });
+  return z.NEVER;
+}).describe("Writing item, run, or both; see help.");
+
+export function memoryTraceJson(fields: {
+  memorySource?: MemorySource | undefined;
+  memorySourceVersion?: string | undefined;
+  memoryConfirmation?: MemoryConfirmation | undefined;
+}, version?: string) {
+  const confirmation = fields.memoryConfirmation;
+  const confirmedAt = isoTimestamp(confirmation?.confirmedAt);
+  return {
+    ...(fields.memorySource !== undefined && (version === undefined || fields.memorySourceVersion === version)
+      ? { source: fields.memorySource } : {}),
+    ...(confirmation !== undefined && confirmedAt !== undefined && (version === undefined || confirmation.version === version)
+      ? { confirmation: { confirmedAt, ...(confirmation.source === undefined ? {} : { source: confirmation.source }) } } : {}),
+  };
+}
 
 export function memoryScopeJson(scope: { agent?: string; repository?: string; runtime?: string; os?: string; session?: string }) {
   return {

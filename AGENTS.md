@@ -196,6 +196,17 @@ of these omits `agent`, so it sees every agent's memories for this repository
 and the general ones. Then read with `get_doc` the returned memories whose
 descriptions bear on your task.
 
+Name `source` on every `save_memory` and `archive_memory` call. A delivery
+run supplies both its assigned issue or pull request as `reference`
+(`owner/name#number`) and its run identifier as `run`; an interactive session
+supplies the issue or pull request it works on as `reference`. These are
+caller-stated traces, not verified authorship. When you rely on a memory and
+find it still true where you run, confirm it with `save_memory`, passing
+`confirm: true`, its `uuid`, the `version` you read and your source. Omit the
+content and scope fields: confirming records its time and source without
+changing the memory. A stale confirmation refuses with the current memory;
+read and check it again before confirming its version.
+
 Whenever you learn a fact that cost time to find and will matter again, such
 as a tooling gotcha, an environment quirk or where something lives, save it:
 use `save_memory` with a title naming the fact, a one-line description and

@@ -39,8 +39,22 @@ it("teaches memory-only writes, version recovery and the permanent-deletion repl
   for (const instruction of ["memory_required", "restore_doc", "MCP restart", "operation_id_conflict", "doc_deleted", "write records no result"])
     expect(archive, instruction).toContain(instruction);
   const memories = toolNamed("get_memories").details!;
-  expect(memories).toContain("Create and replace memories with save_memory");
+  expect(memories).toContain("Create, replace and confirm memories with save_memory");
   expect(memories).toContain("merge into the returned currentMemory");
+});
+
+it("teaches memory trace attribution, confirmation and directory limits", () => {
+  const save = toolNamed("save_memory").details!;
+  expect(save).toContain("Name `source` on every call");
+  expect(save).toContain("A delivery run names its assigned issue or pull request and run identifier");
+  expect(save).toContain("an interactive session names the issue or pull request it works on");
+  expect(save).toContain("When you rely on a memory and find it still true, confirm it");
+  expect(save).toContain("`confirm: true`, `uuid`, the `version` you read and your source");
+  expect(save).toContain("Omit title, description, text and all scope fields");
+  expect(save).toContain("title, description, text, scope, version, content source and updatedAt stay unchanged");
+  expect(toolNamed("archive_memory").details).toContain("Supply `source` on every archive");
+  expect(toolNamed("get_memories").details).toContain("may predate later edits through other tools or clients");
+  expect(toolNamed("get_doc").details).toContain("omitted if their recorded version no longer matches the current memory");
 });
 
 it("documents decision approval authority and zoned answer-time guidance", async () => {
