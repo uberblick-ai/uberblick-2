@@ -6,6 +6,16 @@ import { PersistenceError } from "../replica.js";
 import { WorkspaceDetachedError, WorkspaceRemovedError } from "../store.js";
 import type { ToolContext } from "./context.js";
 
+export function memoryScopeJson(scope: { agent?: string; repository?: string; runtime?: string; os?: string; session?: string }) {
+  return {
+    ...(scope.agent === undefined ? {} : { agent: scope.agent }),
+    ...(scope.repository === undefined ? {} : { repository: scope.repository }),
+    ...(scope.runtime === undefined ? {} : { runtime: scope.runtime }),
+    ...(scope.os === undefined ? {} : { os: scope.os }),
+    ...(scope.session === undefined ? {} : { session: scope.session }),
+  };
+}
+
 /** Whole-memory replacement uses literal text; existing blocks remain readable. */
 export function memoryValue(doc: Y.Doc, uuid: string) {
   const meta = getMeta(doc, uuid);
@@ -13,8 +23,7 @@ export function memoryValue(doc: Y.Doc, uuid: string) {
   const fields = {
     uuid, title: meta.title, description: meta.description,
     text: blocks.map(({ block }) => block.text).join("\n\n"),
-    ...(meta.agent === undefined ? {} : { agent: meta.agent }),
-    ...(meta.repository === undefined ? {} : { repository: meta.repository }),
+    ...memoryScopeJson(meta),
   };
   const version = createHash("sha256").update(JSON.stringify({ ...fields, blocks })).digest("hex");
   return { ...fields, version };

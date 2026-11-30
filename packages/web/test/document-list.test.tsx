@@ -275,7 +275,7 @@ describe("the All documents tab counts", () => {
       entry({ uuid: ONE, title: "Overview" }),
       entry({ uuid: TWO, title: "Editing" }),
       entry({ uuid: THREE, title: "Cache choice", kind: "decision", status: "open" }),
-      entry({ uuid: FOUR, title: "Agent memory", kind: "memory" }),
+      entry({ uuid: FOUR, title: "Agent memory", kind: "memory", runtime: "codex", os: "linux", session: "headless" }),
     ];
     const props = {
       connection: room(directoryRoom(WORKSPACE)), entries, groups: [],
@@ -292,6 +292,7 @@ describe("the All documents tab counts", () => {
     expect(countLine(host)).toBe("Documents 2 · Decisions 1 · Memories 1");
     await act(async () => fireEvent.keyDown(within(host).getByRole("tab", { name: /^Memories/ }), { key: "Enter" }));
     expect(rowTitles(host)).toEqual(["Agent memory"]);
+    expect(host.querySelector(".ub-memory-scope")?.textContent).toBe("All agents · Runtime: codex · OS: linux · Session: headless");
     expect(countLine(host)).toBe("Documents 2 · Decisions 1 · Memories 1");
     await act(async () => mounted?.rerender(<DocumentList {...props} state={{
       ...INITIAL_DOCUMENT_LIST_STATE, mode: "decision", stateFilter: "conflict", selectedTags: ["missing-tag"],

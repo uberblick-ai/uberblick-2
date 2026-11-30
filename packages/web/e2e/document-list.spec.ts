@@ -3,7 +3,7 @@
 import { devices, expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import * as Y from "yjs";
-import { appendBlock, EXAMPLE_TAGS, initDoc, setKind, setMemoryAgent, setMemoryRepository, setTags } from "@uberblick/schema";
+import { appendBlock, EXAMPLE_TAGS, initDoc, setKind, setMemoryAgent, setMemoryRepository, setMemoryRuntime, setMemoryOs, setMemorySession, setTags } from "@uberblick/schema";
 import { activateControl, createDoc, docTitle, editor, setupHarness } from "./app-helpers.js";
 import type { Locator, Page } from "@playwright/test";
 import { McpAgent } from "./mcp-agent.js";
@@ -132,6 +132,9 @@ test("memories have their own tab and scope, keep list state on Back and remain 
     setKind(source, "memory");
     setMemoryAgent(source, "implementer");
     setMemoryRepository(source, "uberblick-ai/uberblick-2");
+    setMemoryRuntime(source, "codex");
+    setMemoryOs(source, "linux");
+    setMemorySession(source, "headless");
     setTags(source, EXAMPLE_TAGS.filter((tag) => tag.name === "mcp").map((tag) => tag.id));
     appendBlock(source, { type: "paragraph", text: "A note to edit." });
     await harness().seedDocument(source);
@@ -146,7 +149,7 @@ test("memories have their own tab and scope, keep list state on Back and remain 
   await expect(row).toHaveCount(0);
   await activateControl(memories);
   await expect(row).toBeVisible();
-  await expect(row.locator(".ub-memory-scope")).toHaveText("Agent: implementer · Repository: uberblick-ai/uberblick-2");
+  await expect(row.locator(".ub-memory-scope")).toHaveText("Agent: implementer · Repository: uberblick-ai/uberblick-2 · Runtime: codex · OS: linux · Session: headless");
   await expect(row.locator(".ub-lifecycle-badge")).toHaveCount(0);
   const total = await memories.textContent();
   const search = page.getByRole("searchbox", { name: "Search", exact: true });
@@ -186,7 +189,7 @@ test("memories have their own tab and scope, keep list state on Back and remain 
   await activateControl(row.locator(".ub-docs-open"));
   await expect(editor(page)).toHaveText("A note to edit.");
   await expect(page.locator(".ub-lifecycle-badge")).toHaveCount(0);
-  await expect(page.locator(".ub-memory-scope")).toHaveText("Agent: implementer · Repository: uberblick-ai/uberblick-2");
+  await expect(page.locator(".ub-memory-scope")).toHaveText("Agent: implementer · Repository: uberblick-ai/uberblick-2 · Runtime: codex · OS: linux · Session: headless");
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     expect(await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)).toBe(colorScheme === "dark");
@@ -204,8 +207,8 @@ test("memories have their own tab and scope, keep list state on Back and remain 
   }
   await editor(page).fill("An edited note.");
   const reader = agent().open({ name: "memory-compatibility-e2e" });
-  await expectMcp(() => reader.call<{ kind: string; agent: string; repository: string; blocks: Array<{ text: string }> }>("get_doc", { uuid }), (doc) => {
-    expect(doc).toMatchObject({ kind: "memory", agent: "implementer", repository: "uberblick-ai/uberblick-2" });
+  await expectMcp(() => reader.call<{ kind: string; agent: string; repository: string; runtime: string; os: string; session: string; blocks: Array<{ text: string }> }>("get_doc", { uuid }), (doc) => {
+    expect(doc).toMatchObject({ kind: "memory", agent: "implementer", repository: "uberblick-ai/uberblick-2", runtime: "codex", os: "linux", session: "headless" });
     expect(doc.blocks.map((block) => block.text)).toEqual(["An edited note."]);
   });
   await page.goBack();

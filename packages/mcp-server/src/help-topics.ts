@@ -13,7 +13,7 @@ export interface HelpTopic {
 /** Workspace-independent orientation shared by startup and its help topic. */
 export const STARTUP_ORIENTATION =
   "Uberblick holds pages, decisions and agent memories. " +
-  "Before work and whenever looking for memory, call `get_memories` with your agent name and repository; read them with `get_doc`. " +
+  "Before work and memory lookups, call `get_memories` with agent, repository, runtime, os and session; read with `get_doc`. " +
   "Write memories with `save_memory` and `archive_memory`. " +
   "Before changes, search and read relevant pages and decisions with `get_doc`. " +
   "Ask before building against a decision in force. " +
@@ -65,7 +65,7 @@ Create and change documents with the fewest calls. Details live in \`decisions\`
 ## Regular page, memory or decision record
 
 - A **regular page** holds content that changes over time. Most edits belong here.
-- A **memory** (\`kind: "memory"\`) holds what an agent learned. It has no lifecycle status and may name one \`agent\` and one \`repository\`; absent scope applies generally. Discover with \`get_memories\`, create or replace with \`save_memory\`, and archive with \`archive_memory\`. Merge a returned look-alike and archive the duplicate. After a version refusal, merge into the returned current memory and save again.
+- A **memory** (\`kind: "memory"\`) holds what an agent learned. It has no lifecycle status and may name one \`agent\`, \`repository\`, \`runtime\`, \`os\` and \`session\`; absent scope applies generally. Discover with \`get_memories\`, create or replace with \`save_memory\`, and archive with \`archive_memory\`. Merge a returned look-alike and archive the duplicate. After a version refusal, merge into the returned current memory and save again.
 - A **decision record** (\`kind: "decision"\`) holds the short answer to one lasting question. Once decided, its answer is read-only and changes only through a successor record. Read \`decisions\` before you create or change one.
 - Archived documents are read-only until \`restore_doc\`.
 
@@ -75,7 +75,7 @@ Create and change documents with the fewest calls. Details live in \`decisions\`
 - \`insert_block\` adds blocks after a block id, or at the top. \`edit_block\` changes one block against the \`old_text\` and \`rev\` you read. \`move_block\` reorders existing blocks with their ids and comment anchors intact; read its help for the concurrent-edit limit. \`delete_block\` removes one. Whole-document exceptions: \`restore_revision\` restores title, blocks and data from a hub revision as a new revision, preserving history and other metadata; \`save_memory\` replaces a memory's title, description, text and scope against its read version.
 - Documents merge live (Yjs): people and other agents may edit at the same time and watch your changes. Change only the words that need changing; \`edit_block\` keeps everyone else's edits and comment anchors, while deleting and re-inserting a block drops them. Keep the page's overall shape; reshape a section when needed instead of lengthening a paragraph.
 - A refused edit returns \`currentText\` and \`currentRev\`: apply your change to them and retry, without another read.
-- \`set_metadata\` changes title, description, tags, links and TL;DR, a regular page's code check, an open decision's \`discussion\` and a memory's \`agent\` and \`repository\`. Structured data uses \`get_data\` and \`update_data\`.
+- \`set_metadata\` changes title, description, tags, links and TL;DR, a regular page's code check, an open decision's \`discussion\` and a memory's \`agent\`, \`repository\`, \`runtime\`, \`os\` and \`session\`. Structured data uses \`get_data\` and \`update_data\`.
 
 ## Markdown essentials
 

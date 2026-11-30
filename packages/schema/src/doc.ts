@@ -6,7 +6,10 @@
 
 import type * as Y from "yjs";
 import { normalizeCodeCheck, readCodeCheck } from "./code-check.js";
-import { normalizeMemoryAgent, normalizeMemoryRepository, readMemoryFields } from "./memory.js";
+import {
+  normalizeMemoryAgent, normalizeMemoryOs, normalizeMemoryRepository,
+  normalizeMemoryRuntime, normalizeMemorySession, readMemoryFields,
+} from "./memory.js";
 import {
   InvalidDocumentLifecycleError,
   InvalidSupersedesReferenceError,
@@ -269,7 +272,8 @@ export function getMeta(ydoc: Y.Doc, authoritativeUuid?: string): DocMeta & { tl
     // Summary text wins over a separately merged mark, including older writers.
     ...(!decision && tldr === null && meta.get("tldrOptOut") === true ? { tldrOptOut: true as const } : {}),
     ...lifecycle,
-    ...readMemoryFields(lifecycle.kind, meta.get("agent"), meta.get("repository")),
+    ...readMemoryFields(lifecycle.kind, meta.get("agent"), meta.get("repository"),
+      meta.get("runtime"), meta.get("os"), meta.get("session")),
     ...(supersedes === undefined ? {} : { supersedes }),
     ...(governs === undefined ? {} : { governs, related }),
     ...(decision ? { discussion } : {}),
@@ -334,6 +338,27 @@ export function setMemoryRepository(ydoc: Y.Doc, repository: string): void {
   if (normalized === null) throw new Error("Invalid memory repository");
   if (getMeta(ydoc).kind !== "memory") throw new Error("Only memories carry a repository");
   ydoc.transact(() => { getMetaMap(ydoc).set("repository", normalized); });
+}
+
+export function setMemoryRuntime(ydoc: Y.Doc, runtime: string): void {
+  const normalized = normalizeMemoryRuntime(runtime);
+  if (normalized === null) throw new Error("Invalid memory runtime");
+  if (getMeta(ydoc).kind !== "memory") throw new Error("Only memories carry a runtime");
+  ydoc.transact(() => { getMetaMap(ydoc).set("runtime", normalized); });
+}
+
+export function setMemoryOs(ydoc: Y.Doc, os: string): void {
+  const normalized = normalizeMemoryOs(os);
+  if (normalized === null) throw new Error("Invalid memory os");
+  if (getMeta(ydoc).kind !== "memory") throw new Error("Only memories carry an os");
+  ydoc.transact(() => { getMetaMap(ydoc).set("os", normalized); });
+}
+
+export function setMemorySession(ydoc: Y.Doc, session: string): void {
+  const normalized = normalizeMemorySession(session);
+  if (normalized === null) throw new Error("Invalid memory session");
+  if (getMeta(ydoc).kind !== "memory") throw new Error("Only memories carry a session");
+  ydoc.transact(() => { getMetaMap(ydoc).set("session", normalized); });
 }
 
 /**

@@ -12,7 +12,7 @@ import { listAnnotations } from "./annotations.js";
 import { decisionApprovalChanged } from "./approval.js";
 import { decisionAnswerPreview } from "./decision-answer.js";
 import { readCodeChecks } from "./code-check.js";
-import { normalizeMemoryAgent, normalizeMemoryRepository, readMemoryFields } from "./memory.js";
+import { normalizeMemoryAgent, normalizeMemoryRepository, normalizeMemoryScopeValue, readMemoryFields } from "./memory.js";
 import { resolveDecisionTopics } from "./decisions.js";
 import { canonicalRelatedPages, readRelatedPages } from "./decision-related.js";
 import type {
@@ -60,6 +60,9 @@ interface StoredEntry {
   kind?: DocumentKind;
   agent?: string;
   repository?: string;
+  runtime?: string;
+  os?: string;
+  session?: string;
   status?: DocumentStatus;
   openThreadCount?: number;
   code_check?: CodeCheck[];
@@ -113,7 +116,8 @@ export function directoryStubDiffers(
     (stub.description ?? "") !== (meta.description ?? "") ||
     stub.kind !== meta.kind ||
     stub.status !== meta.status ||
-    (meta.kind === "memory" && (stub.agent !== meta.agent || stub.repository !== meta.repository)) ||
+    (meta.kind === "memory" && (stub.agent !== meta.agent || stub.repository !== meta.repository ||
+      stub.runtime !== meta.runtime || stub.os !== meta.os || stub.session !== meta.session)) ||
     (fields?.openThreadCount !== undefined && stub.openThreadCount !== fields.openThreadCount) ||
     (meta.kind !== "decision" && fields?.code_check !== undefined && !sameCodeChecks(stub.code_check, fields.code_check)) ||
     (meta.kind === "decision" && (
@@ -404,7 +408,8 @@ function readStored(value: unknown): StoredEntry | null {
     ...(updatedAt === undefined ? {} : { updatedAt }),
     ...(description === undefined ? {} : { description }),
     ...lifecycle,
-    ...readMemoryFields(lifecycle.kind, candidate.agent, candidate.repository),
+    ...readMemoryFields(lifecycle.kind, candidate.agent, candidate.repository,
+      candidate.runtime, candidate.os, candidate.session),
     ...(openThreadCount === undefined ? {} : { openThreadCount }),
     ...(codeCheck === undefined ? {} : { code_check: codeCheck }),
     ...(lifecycle.kind === "decision" ? readDecisionFields(value as Record<string, unknown>) : {}),
@@ -425,7 +430,7 @@ function carryForward(next: StoredEntry, from: StoredEntry | null): StoredEntry 
       : { description: from.description }),
     ...(from?.kind === undefined ? {} : { kind: from.kind }),
     ...(from?.status === undefined ? {} : { status: from.status }),
-    ...readMemoryFields(from?.kind, from?.agent, from?.repository),
+    ...readMemoryFields(from?.kind, from?.agent, from?.repository, from?.runtime, from?.os, from?.session),
     ...(from?.openThreadCount === undefined ? {} : { openThreadCount: from.openThreadCount }),
     ...(from?.kind === "decision" || from?.code_check === undefined ? {} : { code_check: from.code_check }),
     ...(from?.kind === "decision" ? readDecisionFields(from as unknown as Record<string, unknown>) : {}),
@@ -460,6 +465,9 @@ export interface DirectoryUpsert {
   /** Memory-only scope: omission preserves, null/blank clears. */
   agent?: string | null;
   repository?: string | null;
+  runtime?: string | null;
+  os?: string | null;
+  session?: string | null;
   /**
    * The document's lifecycle state. Omission carries it forward; the empty
    * string clears only status. Pair validation belongs to the document setters.
@@ -488,14 +496,18 @@ export type DecisionDirectoryFields = Pick<DirectoryUpsert,
   "governs" | "related" | "topic" | "supersedes" | "agentStance" |
   "decidedBy" | "decidedAt" | "approvalChanged" | "commentCount" | "answerPreview" | "discussion">;
 
-export type DocumentDirectoryFields = DecisionDirectoryFields & Pick<DirectoryUpsert, "agent" | "repository"> & { openThreadCount: number; code_check?: CodeCheck[] };
+export type DocumentDirectoryFields = DecisionDirectoryFields & Pick<DirectoryUpsert,
+  "agent" | "repository" | "runtime" | "os" | "session"> & { openThreadCount: number; code_check?: CodeCheck[] };
 
 /** Hydrated writers recompute every document cache instead of carrying stale values. */
 export function documentDirectoryFields(doc: Y.Doc, authoritativeUuid?: string): DocumentDirectoryFields {
   const meta = getMeta(doc, authoritativeUuid);
   return {
     ...decisionDirectoryFields(doc, authoritativeUuid),
-    ...(meta.kind === "memory" ? { agent: meta.agent ?? null, repository: meta.repository ?? null } : {}),
+    ...(meta.kind === "memory" ? {
+      agent: meta.agent ?? null, repository: meta.repository ?? null,
+      runtime: meta.runtime ?? null, os: meta.os ?? null, session: meta.session ?? null,
+    } : {}),
     openThreadCount: listAnnotations(doc).filter((thread) => thread.resolved !== true).length,
     ...(meta.kind === "decision" ? {} : { code_check: meta.code_check ?? [] }),
   };
@@ -588,7 +600,10 @@ function cacheRelatedPages(dirDoc: Y.Doc, entry: DirectoryUpsert, next: StoredEn
 function memoryScope(kind: DocumentKind | undefined, entry: DirectoryUpsert, existing: StoredEntry | null) {
   return readMemoryFields(kind,
     entry.agent === undefined ? existing?.agent : entry.agent,
-    entry.repository === undefined ? existing?.repository : entry.repository);
+    entry.repository === undefined ? existing?.repository : entry.repository,
+    entry.runtime === undefined ? existing?.runtime : entry.runtime,
+    entry.os === undefined ? existing?.os : entry.os,
+    entry.session === undefined ? existing?.session : entry.session);
 }
 
 /**
@@ -605,6 +620,12 @@ export function upsertDirectoryEntry(
   }
   if (entry.repository !== undefined && entry.repository !== null && normalizeMemoryRepository(entry.repository) === null) {
     throw new Error("Invalid memory repository");
+  }
+  for (const field of ["runtime", "os", "session"] as const) {
+    const value = entry[field];
+    if (value !== undefined && value !== null && normalizeMemoryScopeValue(value) === null) {
+      throw new Error(`Invalid memory ${field}`);
+    }
   }
   if (isDirectoryEntryDeleted(dirDoc, entry.uuid)) return;
   const docs = getDirectoryMap(dirDoc);
@@ -796,7 +817,7 @@ function toEntry(uuid: string, stored: StoredEntry, dirDoc: Y.Doc, recordArchive
       : { description: stored.description }),
     ...(stored.kind === undefined ? {} : { kind: stored.kind }),
     ...(stored.status === undefined ? {} : { status: stored.status }),
-    ...readMemoryFields(stored.kind, stored.agent, stored.repository),
+    ...readMemoryFields(stored.kind, stored.agent, stored.repository, stored.runtime, stored.os, stored.session),
     ...(stored.openThreadCount === undefined ? {} : { openThreadCount: stored.openThreadCount }),
     ...(stored.kind === "decision" || stored.code_check === undefined ? {} : { code_check: stored.code_check }),
     ...decisionFields,

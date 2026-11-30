@@ -486,7 +486,8 @@ export function DocumentList({
                         <span className="ub-docs-title block">
                           {entry.title === "" ? <em>Untitled</em> : entry.title}
                         </span>
-                        <MemoryScope kind={entry.kind} agent={entry.agent} repository={entry.repository} />
+                        <MemoryScope kind={entry.kind} agent={entry.agent} repository={entry.repository}
+                          runtime={entry.runtime} os={entry.os} session={entry.session} />
                       </span>
                       {/* Topic rows stay one line: the
                           answer, detailed state and comments live on the topic

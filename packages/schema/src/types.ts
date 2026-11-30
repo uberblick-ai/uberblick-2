@@ -248,9 +248,12 @@ export interface DocMeta {
   code_check?: CodeCheck[];
   /** The record shape. Absent means an ordinary document. */
   kind?: DocumentKind;
-  /** Memory-only scope; absence applies to every agent/across the workspace. */
+  /** Memory-only scope; each absent field applies everywhere. */
   agent?: string;
   repository?: string;
+  runtime?: string;
+  os?: string;
+  session?: string;
   /** The lifecycle state, present only when it is legal for {@link kind}. */
   status?: DocumentStatus;
   /** First related page, retained for older clients. */
@@ -392,6 +395,9 @@ export interface DirectoryEntry {
   /** Memory-only scope caches; absence means general applicability. */
   agent?: string;
   repository?: string;
+  runtime?: string;
+  os?: string;
+  session?: string;
   /** Cached lifecycle state, present only when it is legal for {@link kind}. */
   status?: DocumentStatus;
   /** Cached unresolved thread count; absent when the cache is unknown. */

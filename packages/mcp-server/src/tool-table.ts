@@ -178,7 +178,7 @@ export const tools: readonly Tool[] = [
     description:
       "Create a regular page, memory or decision record, optionally with starting blocks, tags, a TL;DR (regular " +
       "pages and memories) and a sidebar pin. A description is required, and a title except on a decision successor, " +
-      "which takes its topic's title. Memories accept optional agent and repository scope and have no lifecycle status. " +
+      "which takes its topic's title. Memories accept optional agent, repository, runtime, os and session scope and have no lifecycle status. " +
       "References are checked before writing; refusals create nothing. " +
       "Create a decision record only for a significant, lasting choice with meaningful alternatives that " +
       "current guidance doesn't settle; routine details belong on the owning regular page. Its answer " +
@@ -355,14 +355,14 @@ export const tools: readonly Tool[] = [
     name: "get_memories",
     title: "Read the memory index",
     description:
-      "Before starting work and whenever you look for a memory, call get_memories with your agent name and repository. " +
-      "Read the relevant memories with get_doc. Returns live memory UUIDs, titles, descriptions, optional agent and " +
-      "repository scope, and last change from the directory without opening document rooms. Each supplied filter " +
+      "Before starting work and whenever you look for a memory, call get_memories with your agent name, repository, runtime, os and session. " +
+      "Read the relevant memories with get_doc. Returns live memory UUIDs, titles, descriptions, optional " +
+      "scope, and last change from the directory without opening document rooms. Each supplied filter " +
       "includes matching and unscoped memories; omitted filters leave that side unfiltered. No filters returns all " +
       "live memories. complete:false means the directory has not fully arrived.",
     input: getMemoriesInput,
     operation: getMemoriesOperation,
-    example: { agent: "implementer", repository: "uberblick-ai/uberblick-2" },
+    example: { agent: "implementer", repository: "uberblick-ai/uberblick-2", runtime: "codex", os: "linux", session: "headless" },
     related: documentContracts,
     details: toolHelpDetails.get_memories,
   }),
@@ -540,7 +540,7 @@ export const tools: readonly Tool[] = [
     title: "Set document metadata together",
     description:
       "Change one or more of a document's title, description, TL;DR, tags, curated links and code check, or " +
-      "an open decision's discussion RFC or a memory's agent and repository scope. Blank or null scope clears it. " +
+      "an open decision's discussion RFC or a memory's agent, repository, runtime, os and session scope. Blank or null scope clears it. " +
       "Name at least one field; omitted fields keep their values. The " +
       "call is all or nothing: a refusal writes none of the named fields and names the failing `field`. " +
       "Tags and links replace the whole set, and `[]` clears it. Title and description cannot be cleared; " +
