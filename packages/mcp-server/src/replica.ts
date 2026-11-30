@@ -55,6 +55,7 @@ import type { Block, CardPart, CommentAttribution, DocMeta, GitHubItemObservatio
 import type { McpConfig } from "./config.js";
 import { closeDocumentHistory } from "./revision-client.js";
 import { log } from "./log.js";
+import { ToolError } from "./failures.js";
 import { collectReplicaSyncState } from "./status.js";
 import type { MirrorStore, PendingRoom, UpdateOrigin } from "./store.js";
 import { SettingsResetError, WorkspaceDetachedError, WorkspaceRemovedError } from "./store.js";
@@ -320,6 +321,37 @@ export class Replicas {
       return;
     }
     throw new PersistenceError(failure.room, failure.error);
+  }
+
+  /** Atomic memory writes share the update log's sticky persistence failure. */
+  commitMemoryOperation(...args: Parameters<MirrorStore["commitMemoryOperation"]>) {
+    this.assertHealthy();
+    try {
+      return this.store.commitMemoryOperation(...args);
+    } catch (error) {
+      // Expected refusals abort detached staging without making live state unsafe.
+      if (error instanceof ToolError) throw error;
+      const room = roomForDoc(this.config.workspaceId, args[2]);
+      this.persistenceFailure ??= { room, error };
+      this.sync.quarantine();
+      log.error("failed to commit a memory operation", { room, error: String(error) });
+      throw new PersistenceError(this.persistenceFailure.room, this.persistenceFailure.error);
+    }
+  }
+
+  finalizeMemoryOperation(...args: Parameters<MirrorStore["finalizeMemoryOperation"]>) {
+    this.assertHealthy();
+    let room = directoryRoom(this.config.workspaceId);
+    try {
+      const operation = this.store.memoryOperation(args[0]);
+      if (operation !== null) room = roomForDoc(this.config.workspaceId, operation.uuid);
+      return this.store.finalizeMemoryOperation(...args);
+    } catch (error) {
+      this.persistenceFailure ??= { room, error };
+      this.sync.quarantine();
+      log.error("failed to finalize a memory operation", { room, error: String(error) });
+      throw new PersistenceError(this.persistenceFailure.room, this.persistenceFailure.error);
+    }
   }
 
   /** The sticky persistence failure, for diagnostics that must still answer. */

@@ -256,14 +256,23 @@ describe("the document identity line keeps its local controls", () => {
 
   it.each([
     { agent: "reviewer", repository: "uberblick-ai/uberblick-2", label: "Agent: reviewer · Repository: uberblick-ai/uberblick-2" },
-    { agent: undefined, repository: "uberblick-ai/uberblick-2", label: "All agents · Repository: uberblick-ai/uberblick-2" },
-    { agent: "implementer", repository: undefined, label: "Agent: implementer" },
-    { agent: undefined, repository: undefined, label: "All agents" },
-  ])("shows memory scope as $label", ({ agent, repository, label }) => {
+    { repository: "uberblick-ai/uberblick-2", label: "All agents · Repository: uberblick-ai/uberblick-2" },
+    { agent: "implementer", label: "Agent: implementer" },
+    { label: "All agents" },
+    { runtime: "codex", label: "All agents · Runtime: codex" },
+    { os: "linux", label: "All agents · OS: linux" },
+    { session: "headless", label: "All agents · Session: headless" },
+    { agent: "reviewer", repository: "uberblick-ai/uberblick-2", runtime: "future-runtime", os: "future-os", session: "future-session", label: "Agent: reviewer · Repository: uberblick-ai/uberblick-2 · Runtime: future-runtime · OS: future-os · Session: future-session" },
+  ])("shows memory scope as $label", ({ agent, repository, runtime, os, session, label }: {
+    agent?: string; repository?: string; runtime?: string; os?: string; session?: string; label: string;
+  }) => {
     const fix = fixture();
     setKind(fix.ydoc, "memory");
     if (agent !== undefined) setMemoryAgent(fix.ydoc, agent);
     if (repository !== undefined) setMemoryRepository(fix.ydoc, repository);
+    for (const [field, value] of Object.entries({ runtime, os, session })) {
+      if (value !== undefined) getMetaMap(fix.ydoc).set(field, value);
+    }
     const { host } = mount(fix);
     expect(host.querySelector(".ub-memory-scope")?.textContent).toBe(label);
     expect(within(host).getByRole("button", { name: "Document actions" })).not.toBeNull();

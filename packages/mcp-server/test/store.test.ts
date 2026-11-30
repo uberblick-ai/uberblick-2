@@ -13,7 +13,7 @@
  *    longest of the six bodies, by aborting one of its later statements.
  */
 
-import { getBlocks, getMeta } from "@uberblick/schema";
+import { deleteDirectoryEntry, directoryRoom, getBlocks, getMeta } from "@uberblick/schema";
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { constants, DatabaseSync } from "node:sqlite";
@@ -79,6 +79,133 @@ afterEach(() => {
     opened.close();
   }
   removeTempDirs();
+});
+
+describe("durable memory operation replay", () => {
+  it("discovers a peer's compacted deletion after caching an earlier directory cut", () => {
+    const path = tempDatabasePath();
+    const opened = store(path);
+    const peer = store(path);
+    opened.commitMemoryOperation("target", "input-hash", LEGACY.uuid, () => ({
+      result: { memory: { uuid: LEGACY.uuid, title: "Deleted title" } }, updates: [],
+    }));
+    const directory = new Y.Doc();
+    deleteDirectoryEntry(directory, LEGACY.uuid);
+    const room = directoryRoom(WORKSPACE);
+    const state = Y.encodeStateAsUpdate(directory);
+    const seq = peer.appendUpdate(room, state, "remote");
+    expect(peer.compact(room, state, seq)).toBe(true);
+    expect(opened.finalizeMemoryOperation("target", { synced: true })).toEqual({ status: "deleted", uuid: LEGACY.uuid });
+    expect(opened.memoryOperation("target")?.result).toBeNull();
+    directory.destroy();
+  });
+
+  it("keeps the first finalized public acknowledgement across connections and restart", () => {
+    const path = tempDatabasePath();
+    const opened = store(path);
+    const peer = store(path);
+    const result = { memory: { uuid: LEGACY.uuid, title: "Remembered" }, similar_memories: [],
+      synced: false, rooms: [{ room: "memory", synced: false }], hub: { status: "connecting" } };
+    opened.commitMemoryOperation("finalized", "input-hash", LEGACY.uuid, () => ({ result, updates: [] }));
+    const durability = { synced: true, rooms: [{ room: "memory", synced: true }], hub: { status: "connected" } };
+    const finalized = { ...result, ...durability };
+    expect(opened.finalizeMemoryOperation("finalized", durability)).toEqual({ status: "finalized", result: finalized });
+    expect(peer.finalizeMemoryOperation("finalized", { synced: false, hub: { status: "hub-down" } })).toEqual({ status: "finalized", result: finalized });
+    opened.close();
+    peer.close();
+    const restarted = store(path);
+    expect(restarted.finalizeMemoryOperation("finalized", {})).toEqual({ status: "finalized", result: finalized });
+    expect(restarted.commitMemoryOperation("finalized", "input-hash", LEGACY.uuid, () => {
+      throw new Error("A retry must not execute");
+    })).toEqual({ status: "replayed", result: finalized });
+  });
+
+  it("commits room rows and the replay result together, then suppresses retries across connections and restart", () => {
+    const path = tempDatabasePath();
+    const opened = store(path);
+    const peer = store(path);
+    const room = `${WORKSPACE}/${LEGACY.uuid}`;
+    const doc = new Y.Doc();
+    doc.getText("memory").insert(0, "remembered text");
+    const result = { memory: { uuid: LEGACY.uuid, title: "Remembered", text: "remembered text" }, similar_memories: [] };
+    let calls = 0;
+    const published: unknown[] = [];
+    opened.onAppend(() => published.push(peer.memoryOperation("create")?.result));
+    const write = () => {
+      calls += 1;
+      return { result, updates: [{ room, payload: Y.encodeStateAsUpdate(doc) }] };
+    };
+    expect(opened.commitMemoryOperation("create", "input-sha256", LEGACY.uuid, write)).toEqual({ status: "committed", result });
+    expect(opened.pendingRooms()).toEqual([{ room, seq: 1 }]);
+    expect(published).toEqual([result]);
+    expect(peer.commitMemoryOperation("create", "input-sha256", "unused-random-create-id", write)).toEqual({ status: "replayed", result });
+    expect(peer.commitMemoryOperation("create", "different-input", LEGACY.uuid, write)).toEqual({ status: "conflict", uuid: LEGACY.uuid });
+    opened.close();
+    peer.close();
+    const restarted = store(path);
+    expect(restarted.commitMemoryOperation("create", "input-sha256", LEGACY.uuid, write)).toEqual({ status: "replayed", result });
+    expect(restarted.updateCount(room)).toBe(1);
+    expect(calls).toBe(1);
+    const recovered = new Y.Doc();
+    Y.applyUpdate(recovered, restarted.memoryOperationRoom(room)!);
+    expect(recovered.getText("memory").toString()).toBe("remembered text");
+    recovered.destroy();
+    doc.destroy();
+  });
+
+  it("rolls back every staged room when recording the operation fails", () => {
+    const path = tempDatabasePath();
+    const opened = store(path);
+    const inspector = new DatabaseSync(path);
+    inspector.exec("CREATE TRIGGER reject_memory_operation BEFORE INSERT ON memory_operations BEGIN SELECT RAISE(ABORT, 'record refused'); END");
+    const doc = new Y.Doc();
+    doc.getText("memory").insert(0, "must not survive");
+    const update = Y.encodeStateAsUpdate(doc);
+    const room = `${WORKSPACE}/${LEGACY.uuid}`;
+    try {
+      expect(() => opened.commitMemoryOperation("failed", "input-sha256", LEGACY.uuid, () => ({
+        result: { memory: { uuid: LEGACY.uuid } },
+        updates: [{ room, payload: update }, { room: "directory", payload: update }],
+      }))).toThrow("record refused");
+      expect(opened.memoryOperation("failed")).toBeNull();
+      expect(opened.updateCount(room)).toBe(0);
+      expect(opened.updateCount("directory")).toBe(0);
+      expect(opened.pendingRooms()).toEqual([]);
+    } finally {
+      inspector.close();
+      doc.destroy();
+    }
+  });
+
+  it("purges cached target content and look-alikes while retaining content-free replay refusal after restart", () => {
+    const path = tempDatabasePath();
+    const opened = store(path);
+    const room = `${WORKSPACE}/${LEGACY.uuid}`;
+    const result = { memory: { uuid: LEGACY.uuid, title: "Sensitive title", text: "Sensitive body" }, similar_memories: [] };
+    opened.commitMemoryOperation("created", "create-hash", LEGACY.uuid, () => ({ result, updates: [] }));
+    opened.commitMemoryOperation("archived", "archive-hash", LEGACY.uuid, () => ({ result: { uuid: LEGACY.uuid, title: "Sensitive title" }, updates: [] }));
+    const other = { memory: { uuid: LEGACY.linked }, similar_memories: [
+      { uuid: LEGACY.uuid, title: "Sensitive title", description: "Sensitive description" },
+      { uuid: "surviving-similar", title: "Other title" },
+    ] };
+    opened.commitMemoryOperation("other", "other-hash", LEGACY.linked, () => ({ result: other, updates: [] }));
+    opened.purgeDoc(room, LEGACY.uuid);
+    opened.close();
+    const restarted = store(path);
+    const unexpected = () => { throw new Error("A retry must never execute"); };
+    expect(restarted.commitMemoryOperation("created", "create-hash", "new-uuid", unexpected)).toEqual({ status: "deleted", uuid: LEGACY.uuid });
+    expect(restarted.commitMemoryOperation("archived", "different-input", LEGACY.uuid, unexpected)).toEqual({ status: "deleted", uuid: LEGACY.uuid });
+    expect(restarted.commitMemoryOperation("other", "other-hash", LEGACY.linked, unexpected)).toEqual({
+      status: "replayed", result: { ...other, similar_memories: [{ uuid: "surviving-similar", title: "Other title" }] },
+    });
+    const inspector = new DatabaseSync(path);
+    try {
+      const rows = inspector.prepare("SELECT * FROM memory_operations").all();
+      expect(JSON.stringify(rows)).not.toContain("Sensitive");
+      expect(restarted.memoryOperation("created")).toEqual({ inputHash: "create-hash", uuid: LEGACY.uuid, deleted: true, result: null });
+      expect(inspector.prepare("SELECT * FROM memory_operation_similarities WHERE uuid = ?").all(LEGACY.uuid)).toEqual([]);
+    } finally { inspector.close(); }
+  });
 });
 
 it("refuses an older peer's snapshot and prune transaction while authored rows are pending", () => {

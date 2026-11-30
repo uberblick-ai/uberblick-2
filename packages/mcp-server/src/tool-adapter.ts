@@ -5,6 +5,7 @@ import type { ToolContext } from "./tools/context.js";
 import { toFailure } from "./failures.js";
 import { writeAcknowledgement } from "./write-acknowledgement.js";
 import { ImageResult } from "./tools/image-result.js";
+import { MemoryResult } from "./tools/memory.js";
 
 /**
  * Both wire answers carry the same JSON; failures stay text-only. The text copy
@@ -50,6 +51,7 @@ export function guarded(
           ? writeAcknowledgement(context) : null;
         let payload: object;
         let image: ImageResult["image"] | undefined;
+        let memory: MemoryResult | undefined;
         let isError = false;
         try {
           const result = await tool.operation(acknowledgement?.context ?? context, args, {
@@ -58,7 +60,8 @@ export function guarded(
             ...(extra._meta === undefined ? {} : { _meta: extra._meta }),
             ...(extra._meta?.progressToken === undefined ? {} : { progressToken: extra._meta.progressToken }),
           });
-          payload = result instanceof ImageResult ? result.payload : result;
+          memory = result instanceof MemoryResult ? result : undefined;
+          payload = result instanceof ImageResult || result instanceof MemoryResult ? result.payload : result;
           image = result instanceof ImageResult ? result.image : undefined;
         } catch (error) {
           const failure = toFailure(tool, error);
@@ -66,6 +69,7 @@ export function guarded(
           isError = failure.isError;
         }
         if (acknowledgement !== null) payload = await acknowledgement.finish(payload);
+        if (memory !== undefined) payload = memory.finish(payload);
         payload = mcpPayload(payload);
         if (!isError) {
           const parsed = tool.output.safeParse(payload);

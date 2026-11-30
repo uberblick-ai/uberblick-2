@@ -6,7 +6,12 @@
 
 import type * as Y from "yjs";
 import { normalizeCodeCheck, readCodeCheck } from "./code-check.js";
-import { normalizeMemoryAgent, normalizeMemoryRepository, readMemoryFields } from "./memory.js";
+import {
+  normalizeMemoryAgent, normalizeMemoryOs, normalizeMemoryRepository,
+  normalizeMemoryRuntime, normalizeMemorySession, readMemoryFields,
+  normalizeMemorySource, normalizeMemoryConfirmation, readMemoryTraceFields,
+} from "./memory.js";
+import type { MemorySource, MemoryConfirmation } from "./memory.js";
 import {
   InvalidDocumentLifecycleError,
   InvalidSupersedesReferenceError,
@@ -258,6 +263,7 @@ export function getMeta(ydoc: Y.Doc, authoritativeUuid?: string): DocMeta & { tl
   const decidedWhere = readDecisionString(meta.get("decidedWhere"));
   const approvalFingerprint = readDecisionString(meta.get("approvalFingerprint"));
   const rejectionReason = readDecisionString(meta.get("rejectionReason"));
+  const authorship = meta.get("memoryAuthorship") as { source?: unknown; version?: unknown } | null | undefined;
   return {
     uuid: typeof uuid === "string" ? uuid : "",
     title: typeof title === "string" ? title : "",
@@ -269,7 +275,12 @@ export function getMeta(ydoc: Y.Doc, authoritativeUuid?: string): DocMeta & { tl
     // Summary text wins over a separately merged mark, including older writers.
     ...(!decision && tldr === null && meta.get("tldrOptOut") === true ? { tldrOptOut: true as const } : {}),
     ...lifecycle,
-    ...readMemoryFields(lifecycle.kind, meta.get("agent"), meta.get("repository")),
+    ...readMemoryFields(lifecycle.kind, meta.get("agent"), meta.get("repository"),
+      meta.get("runtime"), meta.get("os"), meta.get("session")),
+    ...readMemoryTraceFields(lifecycle.kind, {
+      memorySource: authorship?.source, memorySourceVersion: authorship?.version,
+      memoryConfirmation: meta.get("memoryConfirmation"), memoryArchiveSource: meta.get("memoryArchiveSource"),
+    }),
     ...(supersedes === undefined ? {} : { supersedes }),
     ...(governs === undefined ? {} : { governs, related }),
     ...(decision ? { discussion } : {}),
@@ -334,6 +345,56 @@ export function setMemoryRepository(ydoc: Y.Doc, repository: string): void {
   if (normalized === null) throw new Error("Invalid memory repository");
   if (getMeta(ydoc).kind !== "memory") throw new Error("Only memories carry a repository");
   ydoc.transact(() => { getMetaMap(ydoc).set("repository", normalized); });
+}
+
+export function setMemoryRuntime(ydoc: Y.Doc, runtime: string): void {
+  const normalized = normalizeMemoryRuntime(runtime);
+  if (normalized === null) throw new Error("Invalid memory runtime");
+  if (getMeta(ydoc).kind !== "memory") throw new Error("Only memories carry a runtime");
+  ydoc.transact(() => { getMetaMap(ydoc).set("runtime", normalized); });
+}
+
+export function setMemoryOs(ydoc: Y.Doc, os: string): void {
+  const normalized = normalizeMemoryOs(os);
+  if (normalized === null) throw new Error("Invalid memory os");
+  if (getMeta(ydoc).kind !== "memory") throw new Error("Only memories carry an os");
+  ydoc.transact(() => { getMetaMap(ydoc).set("os", normalized); });
+}
+
+export function setMemorySession(ydoc: Y.Doc, session: string): void {
+  const normalized = normalizeMemorySession(session);
+  if (normalized === null) throw new Error("Invalid memory session");
+  if (getMeta(ydoc).kind !== "memory") throw new Error("Only memories carry a session");
+  ydoc.transact(() => { getMetaMap(ydoc).set("session", normalized); });
+}
+
+/** Source and the version it covers merge as one value, even under concurrent writes. */
+export function setMemorySource(ydoc: Y.Doc, source: MemorySource | undefined, version?: string): void {
+  const normalized = source === undefined ? undefined : normalizeMemorySource(source);
+  if (normalized === null || (normalized !== undefined && (typeof version !== "string" || version === ""))) {
+    throw new Error("Invalid memory source");
+  }
+  if (getMeta(ydoc).kind !== "memory") throw new Error("Only memories carry a source");
+  ydoc.transact(() => {
+    getMetaMap(ydoc).set("memoryAuthorship", normalized === undefined ? null : { source: normalized, version });
+  });
+}
+
+export function setMemoryConfirmation(ydoc: Y.Doc, confirmation: MemoryConfirmation | undefined): void {
+  const normalized = confirmation === undefined ? undefined : normalizeMemoryConfirmation(confirmation);
+  if (normalized === null) throw new Error("Invalid memory confirmation");
+  if (getMeta(ydoc).kind !== "memory") throw new Error("Only memories carry a confirmation");
+  ydoc.transact(() => { getMetaMap(ydoc).set("memoryConfirmation", normalized ?? null); });
+}
+
+export function setMemoryArchiveSource(ydoc: Y.Doc, source: MemorySource | undefined): void {
+  const normalized = source === undefined ? undefined : normalizeMemorySource(source);
+  if (normalized === null) throw new Error("Invalid memory archive source");
+  // Directory-validated archives may arrive before the memory room's identity.
+  if (getMeta(ydoc).kind !== "memory" && getMetaMap(ydoc).get("uuid") !== undefined) {
+    throw new Error("Only memories carry an archive source");
+  }
+  ydoc.transact(() => { getMetaMap(ydoc).set("memoryArchiveSource", normalized ?? null); });
 }
 
 /**

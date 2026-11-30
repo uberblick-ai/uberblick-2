@@ -58,9 +58,21 @@ interface Recovery {
  * when the unchanged call cannot succeed after a transient condition passes.
  */
 const RECOVERIES: Record<string, Recovery> = {
+  memory_required: {
+    recoveryClass: "manual",
+    guidance: "Choose a memory UUID from get_memories; these tools cannot write regular pages or decisions. Nothing was written.",
+  },
+  stale_memory: {
+    recoveryClass: "reread",
+    guidance: "Merge your change into currentMemory, then save_memory with its uuid and version and a new operation_id. Nothing was written.",
+  },
+  operation_id_conflict: {
+    recoveryClass: "manual",
+    guidance: "Use the original input to retry this operation, or a new operation_id for different input. Nothing was written.",
+  },
   memory_scope_unsupported: {
     recoveryClass: "manual",
-    guidance: "Omit agent and repository on this document, or address or create a memory with kind: memory. Nothing was written.",
+    guidance: "Omit agent, repository, runtime, os and session on this document, or address or create a memory with kind: memory. Nothing was written.",
   },
   memory_field_unsupported: {
     recoveryClass: "manual",
@@ -73,6 +85,18 @@ const RECOVERIES: Record<string, Recovery> = {
   invalid_memory_repository: {
     recoveryClass: "manual",
     guidance: "Use a repository as owner/name. On a memory write, a blank string clears the repository; in get_memories, omit the filter to leave repositories unfiltered. Nothing was written.",
+  },
+  invalid_memory_runtime: {
+    recoveryClass: "manual",
+    guidance: "On writes, use claude or codex; a blank string clears runtime. Filters accept lowercase tokens beginning with a letter and containing letters, digits or hyphens, including future values; omit the filter to leave runtimes unfiltered. Nothing was written.",
+  },
+  invalid_memory_os: {
+    recoveryClass: "manual",
+    guidance: "On writes, use linux, macos or windows; a blank string clears os. Filters accept lowercase tokens beginning with a letter and containing letters, digits or hyphens, including future values; omit the filter to leave operating systems unfiltered. Nothing was written.",
+  },
+  invalid_memory_session: {
+    recoveryClass: "manual",
+    guidance: "On writes, use headless or interactive; a blank string clears session. Filters accept lowercase tokens beginning with a letter and containing letters, digits or hyphens, including future values; omit the filter to leave sessions unfiltered. Nothing was written.",
   },
   insufficient_scope: {
     recoveryClass: "manual",

@@ -19,6 +19,7 @@ import {
 } from "./sidebar-tools.js";
 import { inputSchema as annotateInput, annotateOperation } from "./tools/annotate.js";
 import { inputSchema as archiveDocInput, archiveDocOperation } from "./tools/archive-doc.js";
+import { inputSchema as archiveMemoryInput, archiveMemoryOperation } from "./tools/archive-memory.js";
 import { inputSchema as backlinksInput, backlinksOperation } from "./tools/backlinks.js";
 import { inputSchema as createDocInput, createDocOperation } from "./tools/create-doc.js";
 import { inputSchema as createTagInput, createTagOperation } from "./tools/create-tag.js";
@@ -45,6 +46,7 @@ import type { Operation, ToolOperation, Writes } from "./tools/operation.js";
 import { inputSchema as restoreDocInput, restoreDocOperation } from "./tools/restore-doc.js";
 import { inputSchema as renderBlockInput, renderBlockOperation } from "./tools/render-block.js";
 import { inputSchema as searchInput, searchOperation } from "./tools/search.js";
+import { inputSchema as saveMemoryInput, saveMemoryOperation } from "./tools/save-memory.js";
 import { inputSchema as setMetadataInput, setMetadataOperation } from "./tools/set-metadata.js";
 import { inputSchema as setStatusInput, setStatusOperation } from "./tools/set-status.js";
 import { inputSchema as syncStatusInput, syncStatusOperation } from "./tools/sync-status.js";
@@ -176,7 +178,7 @@ export const tools: readonly Tool[] = [
     description:
       "Create a regular page, memory or decision record, optionally with starting blocks, tags, a TL;DR (regular " +
       "pages and memories) and a sidebar pin. A description is required, and a title except on a decision successor, " +
-      "which takes its topic's title. Memories accept optional agent and repository scope and have no lifecycle status. " +
+      "which takes its topic's title. Memories accept optional agent, repository, runtime, os and session scope and have no lifecycle status. " +
       "References are checked before writing; refusals create nothing. " +
       "Create a decision record only for a significant, lasting choice with meaningful alternatives that " +
       "current guidance doesn't settle; routine details belong on the owning regular page. Its answer " +
@@ -201,9 +203,9 @@ export const tools: readonly Tool[] = [
     name: "get_doc",
     title: "Read a document",
     description:
-      "Read live metadata, blocks with edit-assertion rev hashes, table column_widths, comment threads and decision context. " +
-      "Creation time createdAt and decision entries' createdAt/updatedAt are ISO 8601 UTC strings when known and representable. " +
-      "Data lists collections/counts; use get_data for records. Use get_revision for a historical state.",
+      "Read metadata, blocks with edit revs/column_widths, comments, decisions and data counts. " +
+      "Memories add text, content/scope version and matching source/confirmation; archived ones add archiveSource. " +
+      "Timestamps are ISO 8601 UTC. get_data reads records; get_revision reads history.",
     input: getDocInput,
     operation: getDocOperation,
     example: { uuid },
@@ -352,16 +354,45 @@ export const tools: readonly Tool[] = [
     name: "get_memories",
     title: "Read the memory index",
     description:
-      "Before starting work and whenever you look for a memory, call get_memories with your agent name and repository. " +
-      "Read the relevant memories with get_doc. Returns live memory UUIDs, titles, descriptions, optional agent and " +
-      "repository scope, and last change from the directory without opening document rooms. Each supplied filter " +
-      "includes matching and unscoped memories; omitted filters leave that side unfiltered. No filters returns all " +
-      "live memories. complete:false means the directory has not fully arrived.",
+      "Before starting work and whenever you look for a memory, call get_memories with your agent name, repository, runtime, os and session. " +
+      "Read relevant UUIDs with get_doc. Directory rows: title, description, scope, updatedAt, source and confirmation. " +
+      "Traces may predate other edits; get_doc validates. Filters include matching/general memories; omitted means unfiltered. " +
+      "complete:false means incomplete directory.",
     input: getMemoriesInput,
     operation: getMemoriesOperation,
-    example: { agent: "implementer", repository: "uberblick-ai/uberblick-2" },
+    example: { agent: "implementer", repository: "uberblick-ai/uberblick-2", runtime: "codex", os: "linux", session: "headless" },
     related: documentContracts,
     details: toolHelpDetails.get_memories,
+  }),
+  tool({
+    name: "save_memory",
+    title: "Save an agent memory",
+    description:
+      "Save memory content/scope, or confirm a read version with confirm:true and uuid/version. " +
+      "Name source each call; confirm memories relied on and found true. stale_memory returns currentMemory. " +
+      "Omitted scope is general; identical operation_id/input replays.",
+    input: saveMemoryInput,
+    operation: saveMemoryOperation,
+    hints: { destructive: true, idempotent: true },
+    example: { operation_id: "save-tooling-gotcha-1", title: "A reusable tooling gotcha", description: "When the gotcha applies.",
+      text: "The fact another agent should know.", agent: "implementer", repository: "uberblick-ai/uberblick-2",
+      source: { reference: "uberblick-ai/uberblick-2#123", run: "delivery-run-1" } },
+    related: ["get_memories", ...documentContracts],
+    details: toolHelpDetails.save_memory,
+  }),
+  tool({
+    name: "archive_memory",
+    title: "Archive an agent memory",
+    description:
+      "Archive only a memory, hiding discovery and unpinning; UUID reads and restore_doc remain. Name source each call. " +
+      "Identical operation_id/input replays; deletion overrides it.",
+    input: archiveMemoryInput,
+    operation: archiveMemoryOperation,
+    hints: { destructive: true, idempotent: true },
+    example: { operation_id: "archive-merged-memory-1", uuid,
+      source: { reference: "uberblick-ai/uberblick-2#123", run: "delivery-run-1" } },
+    related: ["save_memory", "get_memories", ...documentContracts],
+    details: toolHelpDetails.archive_memory,
   }),
   tool({
     name: "search",
@@ -506,7 +537,7 @@ export const tools: readonly Tool[] = [
     title: "Set document metadata together",
     description:
       "Change one or more of a document's title, description, TL;DR, tags, curated links and code check, or " +
-      "an open decision's discussion RFC or a memory's agent and repository scope. Blank or null scope clears it. " +
+      "an open decision's discussion RFC or a memory's agent, repository, runtime, os and session scope. Blank or null scope clears it. " +
       "Name at least one field; omitted fields keep their values. The " +
       "call is all or nothing: a refusal writes none of the named fields and names the failing `field`. " +
       "Tags and links replace the whole set, and `[]` clears it. Title and description cannot be cleared; " +

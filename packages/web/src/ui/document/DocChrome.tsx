@@ -387,7 +387,8 @@ export function DocMetaLine({
       {meta !== null && meta.uuid !== "" && (
         <>
           <LifecycleBadge kind={meta.kind} />
-          <MemoryScope kind={meta.kind} agent={meta.agent} repository={meta.repository} />
+          <MemoryScope kind={meta.kind} agent={meta.agent} repository={meta.repository}
+            runtime={meta.runtime} os={meta.os} session={meta.session} />
           <TagStrip
             ydoc={connection.ydoc}
             tags={meta.tags}

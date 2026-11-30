@@ -16,12 +16,24 @@ export {
   setKind,
   setMemoryAgent,
   setMemoryRepository,
+  setMemoryRuntime,
+  setMemoryOs,
+  setMemorySession,
+  setMemorySource,
+  setMemoryConfirmation,
+  setMemoryArchiveSource,
   setLinks,
   setStatus,
   setTags,
   setTitle,
 } from "./doc.js";
 export { CODE_CHECK_RESULTS, normalizeCodeCheck } from "./code-check.js";
+export {
+  MEMORY_RUNTIMES, MEMORY_OS, MEMORY_SESSIONS, normalizeMemoryRuntime,
+  normalizeMemoryOs, normalizeMemorySession, normalizeMemoryScopeValue,
+  normalizeMemorySource, normalizeMemoryConfirmation,
+} from "./memory.js";
+export type { MemorySource, MemoryConfirmation, MemoryTraceFields } from "./memory.js";
 export {
   DATA_KEY, DATA_LIMITS, applyDocData, prepareDocData, getDocDataEntries, readDocData, summarizeDocData,
 } from "./data.js";

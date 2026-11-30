@@ -2,8 +2,9 @@
  * Register operations through the shared adapter for result validation and
  * failure serialization. Use schema helpers for document reads and writes so
  * content stays within the web editor's supported palette.
- * Prose writes target one block and data writes validated collections; there
- * is no whole-document write or Markdown import. Permanent deletion requires archive first.
+ * Prose writes target one block and data writes validated collections.
+ * save_memory replaces only a memory's prose and metadata. There is no Markdown import.
+ * Permanent deletion requires archive first.
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";

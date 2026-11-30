@@ -187,26 +187,50 @@ context when the assignment, governing decision or relevant source changes.
 Agent memory lives in the corpus, not in a runtime's local memory, so every
 machine and runtime reads the same facts. Each memory is its own memory
 document (`kind: "memory"`). Before you start work, and whenever you look for a
-memory, call `get_memories` with repository `uberblick-ai/uberblick-2` and your
-agent name: `issue-preparer`, `implementer`, `reviewer` (both `issue-reviewer`
+memory, call `get_memories` with repository `uberblick-ai/uberblick-2`, your
+`runtime` (`claude` or `codex`), `os` (`linux`, `macos` or `windows`),
+`session` (`headless` or `interactive`) and your agent name:
+`issue-preparer`, `implementer`, `reviewer` (both `issue-reviewer`
 and `pr-reviewer`), `integrator` or `technical-audit`. A session acting as none
 of these omits `agent`, so it sees every agent's memories for this repository
 and the general ones. Then read with `get_doc` the returned memories whose
 descriptions bear on your task.
 
+Name `source` on every `save_memory` and `archive_memory` call. A delivery
+run supplies both its assigned issue or pull request as `reference`
+(`owner/name#number`) and its run identifier as `run`; an interactive session
+supplies the issue or pull request it works on as `reference`. These are
+caller-stated traces, not verified authorship. When you rely on a memory and
+find it still true where you run, confirm it with `save_memory`, passing
+`confirm: true`, its `uuid`, the `version` you read and your source. Omit the
+content and scope fields: confirming records its time and source without
+changing the memory. A stale confirmation refuses with the current memory;
+read and check it again before confirming its version.
+
 Whenever you learn a fact that cost time to find and will matter again, such
 as a tooling gotcha, an environment quirk or where something lives, save it:
-update the memory document that already holds it, or create one with
-`create_doc`, `kind: "memory"`, a title naming the fact and a one-line
-description. Set `agent` to the name above only for a fact just that agent
-needs; omit it for a fact every agent needs. Set `repository` only when the
-fact holds only in that repository. Change an existing memory's scope with
-`set_metadata`. Before you finish, check whether you learned such a fact and
-have not saved it yet.
+use `save_memory` with a title naming the fact, a one-line description and
+the full text. To replace an existing memory, read it with `get_doc` first
+and pass its memory id and version to `save_memory`, together with the full
+title, description, text and scope. Set `agent` to the name above only for a
+fact just that agent needs; omit it for a fact every agent needs. Set
+`repository` only when the fact holds only in that repository. Set `runtime`,
+`os` and `session` only when the fact holds only for that value; omit each
+field that applies everywhere. Each field takes one value, so a fact that
+holds on two operating systems leaves `os` unnamed. An omitted scope field
+is general on replacement too. After a version refusal, merge
+your change into the returned current memory and save again with its version.
+Read returned look-alikes, merge a duplicate into the memory that should
+remain, then archive the duplicate with `archive_memory`. Both tools require
+an operation id: reuse it only to retry identical input, and choose a new one
+after merging or changing input. A retry of an operation whose memory was
+permanently deleted refuses with `doc_deleted`; it never recreates the memory.
+Before you finish, check whether you learned such a fact and have not saved
+it yet.
 
-The description opens with when the memory holds: runtime, headless or
-interactive, and operating system where it matters. Check that a memory holds
-where you run; narrow it in place instead of saving one that contradicts it.
+Check that a memory holds where you run, including conditions in an existing
+description; narrow its scope fields in place instead of saving one that
+contradicts it.
 Never save machine-bound facts such as local paths or hostnames. Check each
 write like any other corpus write. Rules belong in `AGENTS.md` or
 `.agents/`, product intent on its owning page and follow-ups in issues; never

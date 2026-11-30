@@ -1,4 +1,5 @@
 import type { FigmaFields } from "./providers/figma.js";
+import type { MemoryTraceFields } from "./memory.js";
 
 /** Block types. The set is closed; a block type is a Y.XmlElement nodeName. */
 export const BLOCK_TYPES = [
@@ -226,7 +227,7 @@ export interface CodeCheck {
 export type CodeCheckInput = Omit<CodeCheck, "checked_at">;
 
 /** Document metadata. Identity is the uuid; title and tags are display data. */
-export interface DocMeta {
+export interface DocMeta extends MemoryTraceFields {
   uuid: string;
   title: string;
   /**
@@ -248,9 +249,12 @@ export interface DocMeta {
   code_check?: CodeCheck[];
   /** The record shape. Absent means an ordinary document. */
   kind?: DocumentKind;
-  /** Memory-only scope; absence applies to every agent/across the workspace. */
+  /** Memory-only scope; each absent field applies everywhere. */
   agent?: string;
   repository?: string;
+  runtime?: string;
+  os?: string;
+  session?: string;
   /** The lifecycle state, present only when it is legal for {@link kind}. */
   status?: DocumentStatus;
   /** First related page, retained for older clients. */
@@ -365,7 +369,7 @@ export interface AnnotationRange {
 }
 
 /** An entry in the directory doc: a discovery stub for one document. */
-export interface DirectoryEntry {
+export interface DirectoryEntry extends MemoryTraceFields {
   uuid: string;
   title: string;
   /** Catalog tag UUIDs, or provisional name strings that catalog-aware reads omit. */
@@ -392,6 +396,9 @@ export interface DirectoryEntry {
   /** Memory-only scope caches; absence means general applicability. */
   agent?: string;
   repository?: string;
+  runtime?: string;
+  os?: string;
+  session?: string;
   /** Cached lifecycle state, present only when it is legal for {@link kind}. */
   status?: DocumentStatus;
   /** Cached unresolved thread count; absent when the cache is unknown. */
