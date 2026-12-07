@@ -22,13 +22,13 @@
   white-space: normal;
 }
 
-.ub-wireframe-viewport:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-
 .ub-wireframe-viewport {
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
+.ub-wireframe-viewport:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
 /* Clip the unscaled layout box, leaving only its scaled size to the scroller. */
 .ub-wireframe-fit { position: relative; overflow: hidden; }
 .ub-wireframe-drawing { position: absolute; transform-origin: top left; }

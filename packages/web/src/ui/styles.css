@@ -825,11 +825,6 @@ body {
   white-space: nowrap;
 }
 
-.ub-update-notice a:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 .ub-update-notice-close {
   position: absolute;
   top: 50%;
@@ -1139,10 +1134,6 @@ body {
   border-radius: 999px;
 }
 
-.ub-tldr-form textarea:focus {
-  outline: 2px solid var(--ring);
-}
-
 @media (max-width: 767px) {
   /* Hide only the revision at narrow widths, retaining identity, copy and
      actions without shrinking their touch targets. */
@@ -1263,15 +1254,6 @@ textarea.ub-title {
   min-width: 0;
 }
 
-.ub-title:focus {
-  outline: none;
-  border-bottom-color: var(--ring);
-}
-
-.ub-tldr-form textarea:focus {
-  outline-offset: 1px;
-}
-
 .ub-dot {
   width: 0.55rem;
   height: 0.55rem;
@@ -1288,6 +1270,11 @@ textarea.ub-title {
 .ub-terminal-toggle,
 .ub-copy {
   background: none;
+}
+
+.ub-title:focus {
+  outline: none;
+  border-bottom-color: var(--ring);
 }
 
 /* Small identity initials and overflow counts keep their heavier UI weight. */
@@ -1555,6 +1542,10 @@ h6.ub-heading {
 .ub-card-body { margin-top: 12px; color: var(--prose-text); }
 .ub-card-footer { margin-top: 12px; letter-spacing: 0.06em; }
 .ub-card-footer a { text-transform: none; }
+.ub-update-notice a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .ub-card [data-empty="true"] { position: relative; }
 .ub-card [data-empty="true"]::before {
   content: attr(data-placeholder);
@@ -1717,6 +1708,7 @@ h6.ub-heading {
   text-overflow: ellipsis;
 }
 .ub-block-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ub-block-actions { display: flex; flex: none; gap: 0.3rem; }
 .ub-callout > .ub-block-caption { color: var(--callout-ink); font-weight: 500; }
 .ub-callout > .ub-block-caption > .ub-block-actions:empty { display: none; }
 .ub-callout > .ub-block-caption:has(.ub-callout-trigger) > .ub-block-label { flex: none; }
@@ -1734,7 +1726,6 @@ h6.ub-heading {
   justify-content: center;
 }
 .ub-callout-icon > svg { width: 100%; height: 100%; }
-.ub-block-actions { display: flex; flex: none; gap: 0.3rem; }
 .ub-block-actions > button,
 .ub-figma-placeholder > button {
   pointer-events: auto;
@@ -1750,6 +1741,7 @@ h6.ub-heading {
   letter-spacing: normal;
   text-align: center;
 }
+.ub-figma-placeholder > button { justify-self: start; }
 .ub-block-actions > button:focus-visible,
 .ub-figma-placeholder > button:focus-visible { color: var(--foreground); }
 @media (hover: hover) {
@@ -1764,7 +1756,6 @@ h6.ub-heading {
 .ub-figma-viewer > iframe { display: block; width: 100%; height: 100%; border: 0; }
 .ub-figma-placeholder { display: grid; place-content: center; gap: 0.5rem; height: 100%; padding: 1rem; background: var(--muted); color: var(--muted-foreground); font-family: var(--font-sans); overflow-wrap: anywhere; }
 .ub-figma-placeholder-title { color: var(--foreground); }
-.ub-figma-placeholder > button { justify-self: start; }
 .ub-figma-shield { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; color: var(--foreground); font: inherit; }
 .ub-figma-shield > span { opacity: 0; position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); padding: 0.2rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); font: var(--type-caption-size)/var(--type-caption-leading) var(--font-sans); white-space: nowrap; }
 .ub-figma-shield:is(:hover, :focus-visible) > span { opacity: 1; }
@@ -2276,10 +2267,6 @@ h6.ub-heading {
 .ub-terminal[data-rendered="true"]:not(.ub-terminal-editing) .ub-terminal-screen,
 .ub-terminal[data-rendered="true"]:not(.ub-terminal-editing) .ub-terminal-toggle:not([hidden]) { display: block; }
 .ub-terminal[data-rendered="true"]:not(.ub-terminal-editing) > .ub-terminal-source { display: none; }
-.ub-comment:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.ub-block-frame :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.ub-block-frame .ub-comment:focus-visible { animation: none; }
-
 /* Selection alone adds amber. Resolved marks carry no highlight class. */
 .ub-comment {
   background: var(--muted);
@@ -2287,6 +2274,10 @@ h6.ub-heading {
   border-radius: 2px;
   cursor: pointer;
 }
+
+.ub-comment:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ub-block-frame :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ub-block-frame .ub-comment:focus-visible { animation: none; }
 
 /* Flash the annotation's ring rather than its ground to preserve text
    contrast. No forwards fill: the range returns to normal before class removal. */
@@ -3275,6 +3266,11 @@ a.ub-footnote-reference::after,
   line-height: inherit;
 }
 
+.ub-tldr-form textarea:focus {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
 .ub-tldr-form-meta,
 .ub-tldr-actions {
   justify-content: space-between;
@@ -3466,9 +3462,9 @@ a.ub-footnote-reference::after,
 .ub-copy { color: var(--muted-foreground); transition: opacity 120ms ease, color 120ms ease; }
 .ub-copy:focus-visible { opacity: 1; color: var(--foreground); }
 @media (hover: hover) {
+  .ub-copy:hover,
   .ub-code:hover .ub-copy,
-  .ub-terminal:hover .ub-copy,
-  .ub-copy:hover { opacity: 1; color: var(--foreground); }
+  .ub-terminal:hover .ub-copy { opacity: 1; color: var(--foreground); }
 }
 
 /* Reduced motion removes decoration while preserving every state change. */
