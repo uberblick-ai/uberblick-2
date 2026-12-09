@@ -513,8 +513,9 @@ Docker socket, so a hostile build receives none of our credentials.
 
 ## Toolchain choices
 
-**Node 26** (`engines.node: ">=26"`, mise `node = "26"`) is the single runtime
-version. It supplies stable native `fetch` and WebStreams; `tsx` is the only
+**Node 26** (`engines.node: ">=26"`) is the single runtime version. mise and
+`Dockerfile.review` pin one exact release, so a new Node release never changes
+CI without a commit; bump both together in their own pull request. It supplies stable native `fetch` and WebStreams; `tsx` is the only
 TypeScript loader needed.
 
 **SQLite uses `node:sqlite` everywhere.** The MCP mirror and hub persistence
