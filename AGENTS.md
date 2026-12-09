@@ -196,6 +196,12 @@ of these omits `agent`, so it sees every agent's memories for this repository
 and the general ones. Then read with `get_doc` the returned memories whose
 descriptions bear on your task.
 
+A `new` or `changed-since-review` memory is a hint to verify before relying on
+it. A `reviewed` or `due` memory is text a person accepted; rely on it where
+it still holds. Every memory reaches agents regardless of review state. Review
+does not replace checking whether a memory applies, and no MCP tool sets or
+clears a person's review.
+
 Name `source` on every `save_memory` and `archive_memory` call. A delivery
 run supplies both its assigned issue or pull request as `reference`
 (`owner/name#number`) and its run identifier as `run`; an interactive session

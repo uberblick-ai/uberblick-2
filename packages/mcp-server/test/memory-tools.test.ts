@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createTeamHub } from "@uberblick/hub/team";
 import { issueCredential } from "@uberblick/hub/test-device-credentials";
-import { getBlocks, getMeta, isDirectoryEntryArchived } from "@uberblick/schema";
+import { getBlocks, getMeta, isDirectoryEntryArchived, memoryContent, setMemoryReview } from "@uberblick/schema";
 import { afterEach, expect, it, vi } from "vitest";
 import type { McpConfig } from "../src/config.js";
 import { writeHubLogin } from "../src/auth-store.js";
@@ -143,6 +143,11 @@ it("retains replaced title and text in hub history, then purges peer-deleted ope
   const peer = await server(config(), "memory-peer");
   const create = memory("peer-create");
   const created = await writer.ok("save_memory", create);
+  const reviewedDoc = writer.instance.replicas.replica(created.memory.uuid).doc;
+  setMemoryReview(reviewedDoc, {
+    reviewedBy: "Memory reviewer", reviewedAt: Date.now(), reviewedWhere: "web", version: created.memory.version,
+    content: memoryContent(reviewedDoc, created.memory.uuid),
+  });
   const similar = await lookalikeOperations(writer, "peer");
   await settled(writer);
   await waitUntil("the peer to discover the three live memories", async () => {
@@ -152,7 +157,7 @@ it("retains replaced title and text in hub history, then purges peer-deleted ope
   await waitUntil("the peer's target memory room to hydrate after directory discovery", () =>
     peer.instance.replicas.hydrated(created.memory.uuid));
   const firstRead = await peer.ok("get_doc", { uuid: created.memory.uuid });
-  expect(firstRead).toMatchObject({ runtime: "codex", os: "linux", session: "headless" });
+  expect(firstRead).toMatchObject({ runtime: "codex", os: "linux", session: "headless", reviewState: "reviewed", review: { reviewedBy: "Memory reviewer" } });
   const peerChange = { ...created.memory, version: firstRead.version, operation_id: "peer-intervention", title: "Peer changed aster", text: "Peer replacement text" };
   await peer.ok("save_memory", peerChange);
   await settled(peer);
@@ -161,6 +166,7 @@ it("retains replaced title and text in hub history, then purges peer-deleted ope
     return getMeta(doc).title === peerChange.title && getBlocks(doc).some(block => block.text === peerChange.text);
   });
   const current = await writer.ok("get_doc", { uuid: created.memory.uuid });
+  expect(current).toMatchObject({ reviewState: "changed-since-review", review: firstRead.review });
   const replace = { ...created.memory, version: current.version, operation_id: "peer-replace", title: "Final aster guidance", text: "Writer replacement text" };
   await writer.ok("save_memory", replace);
   await settled(writer);
@@ -172,16 +178,17 @@ it("retains replaced title and text in hub history, then purges peer-deleted ope
   await writer.ok("restore_revision", { uuid: created.memory.uuid, revision: initial.id });
   await settled(writer);
   expect(await writer.ok("get_doc", { uuid: created.memory.uuid })).toMatchObject({
-    title: create.title, runtime: "codex", os: "linux", session: "headless", text: create.text,
+    title: create.title, runtime: "codex", os: "linux", session: "headless", text: create.text, review: firstRead.review,
   });
   const archive = { uuid: created.memory.uuid, operation_id: "peer-archive" };
   await writer.ok("archive_memory", archive);
   await settled(writer);
-  expect(await writer.ok("get_doc", { uuid: created.memory.uuid })).toMatchObject({ runtime: "codex", os: "linux", session: "headless" });
+  expect(await writer.ok("get_doc", { uuid: created.memory.uuid })).toMatchObject({ runtime: "codex", os: "linux", session: "headless", review: firstRead.review });
   await writer.ok("restore_doc", { uuid: created.memory.uuid });
   await settled(writer);
   expect((await writer.ok("get_memories", { runtime: "codex", os: "linux", session: "headless" })).memories)
     .toContainEqual(expect.objectContaining({ uuid: created.memory.uuid, runtime: "codex", os: "linux", session: "headless" }));
+  expect(await peer.ok("get_doc", { uuid: created.memory.uuid })).toMatchObject({ review: firstRead.review });
   await writer.ok("archive_memory", { ...archive, operation_id: "peer-rearchive" });
   await settled(writer);
   await waitUntil("the peer to receive the target archive before deleting it", () =>
@@ -194,6 +201,7 @@ it("retains replaced title and text in hub history, then purges peer-deleted ope
   await waitUntil("the writer to learn both permanent deletions through the hub", () =>
     writer.instance.replicas.isDeleted(created.memory.uuid) && writer.instance.replicas.isDeleted(similar.lookalike.uuid));
   writer.instance.replicas.refresh();
+  expect(await writer.call("get_doc", { uuid: created.memory.uuid })).toMatchObject({ isError: true, payload: { error: "doc_deleted" } });
   contentPurged(writer, [create.operation_id, replace.operation_id, archive.operation_id], created.memory.uuid);
   contentPurged(writer, ["peer-lookalike"], similar.lookalike.uuid);
   expect(JSON.stringify(writer.instance.store.memoryOperation(similar.input.operation_id))).not.toContain(similar.lookalike.title);

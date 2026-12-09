@@ -38,6 +38,14 @@ const memoryTrace = {
     source: memorySource.optional().describe("Source that last confirmed this memory, when named."),
   }).strict().optional(),
 };
+const memoryReviewState = z.enum(["new", "reviewed", "changed-since-review", "due"])
+  .describe("Person's review state: new or changed-since-review needs verification; reviewed or due is accepted text, usable where it still holds. Never gates delivery.");
+const memoryReview = z.object({
+  reviewedBy: z.string(),
+  reviewedAt: z.string().describe("Review time as ISO 8601 UTC, compared with this reading computer's clock for the 90-day period."),
+  reviewedWhere: z.literal("web"),
+  version: z.string().describe("Memory version the person reviewed."),
+}).strict();
 const savedMemory = z.object({
   uuid,
   title: z.string(),
@@ -492,6 +500,8 @@ export const outputSchemas = {
     rev: z.string().describe("Revision of the page's ordered block content, identical to the web status row. Applies to regular pages and decisions; excludes metadata and comments."),
     version: z.string().optional().describe("Memory-only version covering title, description, text and scope; use it with save_memory rather than rev."),
     text: z.string().optional().describe("Memory-only whole text accepted by save_memory."),
+    reviewState: memoryReviewState.optional(),
+    review: memoryReview.optional(),
     ...memoryTrace,
     archiveSource: memorySource.optional().describe("Source that archived a memory; shown only while archived."),
     title: z.string(),
@@ -543,6 +553,7 @@ export const outputSchemas = {
       description,
       ...memoryScope,
       updatedAt: listEntry.shape.updatedAt,
+      reviewState: memoryReviewState,
       ...memoryTrace,
     }).strict()),
     hub,

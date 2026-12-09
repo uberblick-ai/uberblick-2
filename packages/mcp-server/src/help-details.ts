@@ -254,6 +254,7 @@ export const toolHelpDetails = {
     "- Footnotes return `type: \"footnote\"`, `label` and their prose text and formatting. References return as separate `inline` runs with `footnoteRef: true` and exactly one `[^label]`, including adjacent references. `get_revision` returns the same fields.\n" +
     "- Metadata: `title`, `description` and `tldr` (null when unwritten), `tags`, `links` and, when known, `createdAt`: the creation time as an ISO 8601 UTC string on the creating replica's clock, such as `2026-10-21T18:36:13.213Z`. It is omitted when unknown or outside the supported date range. A regular page whose TL;DR a person removed on purpose returns `tldrOptOut: true`; set_metadata explains opting back in.\n" +
     "- Memories also return `text`, their visible block texts joined with blank lines, and `version`, covering title, description, content and scope. To replace the memory with save_memory, supply that version and its whole literal plain text. Replacing changed text does not preserve block formatting. A change made since the read refuses with the current memory to merge. Optional `source` names the memory-tool call that wrote the current content; `confirmation` carries `confirmedAt` (ISO 8601 UTC on the confirming computer's clock) and optional `source`. Both are omitted if their recorded version no longer matches the current memory, including after other tools or clients edit it. Archived memories also return optional `archiveSource`, naming the archive_memory call that archived them. These are caller-stated traces, not verified authorship.\n" +
+    "- Memories return `reviewState`: new, reviewed, changed-since-review or due. Optional `review` names `reviewedBy`, `reviewedAt` (ISO 8601 UTC), `reviewedWhere` (web) and the reviewed `version`. The state compares the memory itself with what the person reviewed; content changes count regardless of the writing clock. An unchanged review becomes due after more than 90 × 24 hours on the reading computer's clock. Review metadata stays outside version. New or changed-since-review memories are hints to verify before relying on them; reviewed or due memories are text a person accepted, usable where they still hold. Review never gates delivery, and no MCP tool sets or clears it.\n" +
     "- Blocks with `id`, `type`, `text` and `rev`. Prose `text` returns the written characters without Markdown markup; stored links, including automatically linked web addresses, appear in `inline`. A formatted paragraph, heading, list item, quote, callout or footnote also carries `inline`: runs, each with `text` and `marks`, covering the whole text in order. Marks are `bold`, `italic`, `strike`, `inlineCode`, `link`, `docLink` and `footnoteRef`; unmarked runs carry `marks: {}`. The runs use insert_block's input shape and can be passed back unchanged, subject to its normal validation of document-link targets. Plain prose and non-prose blocks omit `inline`. get_revision returns the same formatting runs for historical prose, without block edit revs. Tables return GFM and `column_widths`: one entry per column rounded to whole CSS pixels, or null for an unsized column. Widths stay outside block and page `rev`; historical reads omit them. Cards and embeds return their container content; see markdown. Prose that links other documents still carries `doc_links` ranges.\n" +
     "- Comment threads with their anchors, for annotate to reply to, resolve, move, edit or delete. Every comment returned by get_doc and annotate has a stable `id`, used as `comment_id` when editing or deleting. Edited comments also return `editedAt`, the last edit time as an ISO 8601 UTC string that the web's `(edited)` marker reads; unedited comments omit it. Comments may include `account`, the writing client's GitHub username, and `agent`, either `claude` or `codex`. These optional fields are display hints, not verified authorship. Stored principal identity and person/agent kind are not returned.\n" +
     "- `code_check` on regular pages: the latest comparison per repository, or [] when never checked.\n" +
@@ -435,7 +436,9 @@ export const toolHelpDetails = {
     "then read relevant memories with `get_doc`. The index comes from the directory without opening document rooms. " +
     "Each live memory carries `uuid`, `title`, `description`, optional `agent`, `repository`, `runtime`, `os` and `session`, and `updatedAt` " +
     "when known and representable, as an ISO 8601 UTC string. Optional `source` names the last memory-tool writer; " +
-    "`confirmation` carries `confirmedAt` and optional confirming `source`. Archived memories never appear.\n\n" +
+    "`confirmation` carries `confirmedAt` and optional confirming `source`. Every row has `reviewState`: new, reviewed, changed-since-review or due. " +
+    "New or changed-since-review memories are hints to verify before relying on them. Reviewed or due memories are text a person accepted; rely on them where they still hold. " +
+    "All states reach agents. Only a person in the web app marks a review; no MCP tool sets or clears one. Archived memories never appear.\n\n" +
     "Every supplied filter includes memories naming its value or no value; the five filters combine. " +
     "Omitting a filter leaves that field unfiltered; no filters returns every live memory. Repositories " +
     "compare in lowercase. Runtime, os and session filters accept lowercase tokens starting with a letter and containing letters, digits or hyphens, including values from future releases, matched exactly. Malformed or blank filters refuse with recovery; omit a filter to leave it unfiltered.\n\n" +
@@ -443,6 +446,8 @@ export const toolHelpDetails = {
     "Local writes appear in the next call even before hub acknowledgement. `updatedAt` is an approximate " +
     "authoring-clock edit hint, not history. Known limit: source and confirmation come from the last memory-tool write " +
     "and may predate later edits through other tools or clients; get_doc checks that they cover the current version. " +
+    "Review state compares the current cached content with the reviewed version, not updatedAt. An unchanged review becomes due after more than 90 × 24 hours on the reading computer's clock. " +
+    "Known limit: rows read the directory, so a released-client change may appear only after a current replica opens the memory. get_doc compares with the memory itself. " +
     "Create, replace and confirm memories with save_memory and archive them with " +
     "archive_memory. Merge a returned look-alike and archive the duplicate; after a version refusal, merge into " +
     "the returned currentMemory and save again with its version and a new operation_id.",
@@ -458,7 +463,9 @@ export const toolHelpDetails = {
     "The reference must be an owner/name#positive-number GitHub item; run is 1–128 ASCII letters, digits, hyphens or underscores. " +
     "Empty objects, URLs, paths, domains, email addresses and free text refuse without writes. Source is caller-stated, not verified authorship. " +
     "Omitting it succeeds and records none. Creating or changing content records this call's source, clears earlier confirmation, " +
-    "and never keeps an earlier writer's source for new content. An unchanged replacement preserves the content source and confirmation. Source and confirmation stay outside the memory version.\n\n" +
+    "and never keeps an earlier writer's source for new content. An unchanged replacement preserves the content source and confirmation. Source and confirmation stay outside the memory version. " +
+    "A person's review also stays outside version and is never set or cleared by this tool. Content changes make it changed-since-review; confirmation leaves it unchanged. " +
+    "New or changed-since-review memories are hints to verify before relying on them; reviewed or due memories are accepted text, usable where they still hold.\n\n" +
     "To replace a memory, read it with get_doc, then supply uuid, version and the complete replacement title, " +
     "description, text and scope. Omitting any scope field clears that field to general scope. The memory's " +
     "version covers title, description, content and scope; the block-only rev is not its replacement version. " +
@@ -492,7 +499,7 @@ export const toolHelpDetails = {
     "Supply `source` on every archive, using the save_memory source shape and validation: a delivery run names its assigned issue or pull request " +
     "and run identifier; an interactive session names its issue or pull request. Omitting source succeeds and records none. " +
     "While the memory stays archived, get_doc shows this archive's optional `archiveSource` beside the source of its content. " +
-    "Content source and confirmation survive archive and restore. A call on an already archived memory preserves the source of its existing archive.\n\n" +
+    "Content source, confirmation and a person's review survive archive and restore. This tool never sets or clears a review. A call on an already archived memory preserves the source of its existing archive.\n\n" +
     "The operation_id makes this archive replayable on this computer, including after an MCP restart. Repeating " +
     "the same operation_id and input returns its first successful result and does not archive or unpin again. " +
     "A refusal before a write records no result; follow recovery and retry identical input with the same operation_id. Different " +

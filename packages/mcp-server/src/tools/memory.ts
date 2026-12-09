@@ -1,4 +1,4 @@
-import { getBlocksWithInline, getDirectoryEntry, getMeta, isDirectoryEntryArchived, isDirectoryEntryDeleted, normalizeMemorySource, roomForDoc } from "@uberblick/schema";
+import { getDirectoryEntry, isDirectoryEntryArchived, isDirectoryEntryDeleted, memoryContent, normalizeMemorySource, roomForDoc, serializeMemoryContent, getMeta } from "@uberblick/schema";
 import type { MemoryConfirmation, MemorySource } from "@uberblick/schema";
 import { createHash } from "node:crypto";
 import * as Y from "yjs";
@@ -46,14 +46,9 @@ export function memoryScopeJson(scope: { agent?: string; repository?: string; ru
 
 /** Whole-memory replacement uses literal text; existing blocks remain readable. */
 export function memoryValue(doc: Y.Doc, uuid: string) {
-  const meta = getMeta(doc, uuid);
-  const blocks = getBlocksWithInline(doc);
-  const fields = {
-    uuid, title: meta.title, description: meta.description,
-    text: blocks.map(({ block }) => block.text).join("\n\n"),
-    ...memoryScopeJson(meta),
-  };
-  const version = createHash("sha256").update(JSON.stringify({ ...fields, blocks })).digest("hex");
+  const content = memoryContent(doc, uuid);
+  const { blocks: _blocks, ...fields } = content;
+  const version = createHash("sha256").update(serializeMemoryContent(content)).digest("hex");
   return { ...fields, version };
 }
 

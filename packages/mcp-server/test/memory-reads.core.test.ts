@@ -43,7 +43,7 @@ it("filters each memory scope independently, omits archived entries and answers 
   expect(applicable).toMatchObject({ workspace: rig.config.workspaceId, complete: true });
   expect(applicable).not.toHaveProperty("directoryHint");
   expect(applicable.memories).toEqual(matching.map(({ kind: _kind, updatedAt: _stamp, ...memory }) => ({
-    ...memory, updatedAt: "2026-11-24T00:00:00.000Z",
+    ...memory, updatedAt: "2026-11-24T00:00:00.000Z", reviewState: "new",
   })));
   expect((await rig.ok("get_memories", { agent: "implementer" })).memories.map((memory: any) => memory.uuid))
     .toEqual(memories.filter(memory => !memory.agent || memory.agent === "implementer").map(memory => memory.uuid));

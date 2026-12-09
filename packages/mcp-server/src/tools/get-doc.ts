@@ -1,4 +1,4 @@
-import { docRev, getDirectoryEntry, getMeta, isDirectoryEntryArchived, listAnnotations, readDecisions, resolveAnnotationAnchors, resolveDecisionTopics, summarizeDocData } from "@uberblick/schema";
+import { docRev, getDirectoryEntry, getMeta, isDirectoryEntryArchived, listAnnotations, memoryContent, memoryReviewChanged, memoryReviewState, readDecisions, resolveAnnotationAnchors, resolveDecisionTopics, summarizeDocData } from "@uberblick/schema";
 import { strictInput } from "../inputs.js";
 import { isoTimestamp } from "../timestamps.js";
 import { uuidArg } from "./schemas.js";
@@ -14,7 +14,7 @@ export const getDocOperation = operation(READ, inputSchema, (context, { uuid }, 
   // `governs` stays stored for released clients; `related` names every page.
   const {
     governs: _governs,
-    memorySource, memorySourceVersion, memoryConfirmation, memoryArchiveSource,
+    memorySource, memorySourceVersion, memoryConfirmation, memoryArchiveSource, memoryReview,
     ...meta
   } = getMeta(replica.doc, replica.id);
   const collections = summarizeDocData(replica.doc);
@@ -34,6 +34,13 @@ export const getDocOperation = operation(READ, inputSchema, (context, { uuid }, 
     rev: docRev(replica.doc),
     ...(memory === null ? {} : {
       version: memory.version, text: memory.text,
+      reviewState: memoryReviewState({ memoryReview, memoryReviewChanged: memoryReviewChanged(memoryContent(replica.doc, uuid), memoryReview) }),
+      ...(memoryReview === undefined ? {} : { review: {
+        reviewedBy: memoryReview.reviewedBy,
+        reviewedAt: isoTimestamp(memoryReview.reviewedAt),
+        reviewedWhere: memoryReview.reviewedWhere,
+        version: memoryReview.version,
+      } }),
       ...memoryTraceJson({ memorySource, memorySourceVersion, memoryConfirmation }, memory.version),
       ...(memoryArchiveSource !== undefined && isDirectoryEntryArchived(directory, uuid) ? { archiveSource: memoryArchiveSource } : {}),
     }),
