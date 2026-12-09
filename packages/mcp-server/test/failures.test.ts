@@ -147,8 +147,14 @@ const EXPECTED: Record<
   invalid_github_reference: { recoveryClass: "manual", detail: ["github_ref"] },
   invalid_memory_agent: { recoveryClass: "manual", detail: ["field"] },
   invalid_memory_repository: { recoveryClass: "manual", detail: ["field"] },
+  invalid_memory_runtime: { recoveryClass: "manual", detail: ["field", "allowed"] },
+  invalid_memory_os: { recoveryClass: "manual", detail: ["field", "allowed"] },
+  invalid_memory_session: { recoveryClass: "manual", detail: ["field", "allowed"] },
   memory_scope_unsupported: { recoveryClass: "manual", detail: ["kind", "field"] },
   memory_field_unsupported: { recoveryClass: "manual", detail: ["kind", "field"] },
+  memory_required: { recoveryClass: "manual", detail: ["uuid"] },
+  stale_memory: { recoveryClass: "reread", detail: ["currentMemory"] },
+  operation_id_conflict: { recoveryClass: "manual", detail: ["operation_id"] },
   unknown_help_topic: { recoveryClass: "manual", detail: ["topics"] },
   persistence_failed: { recoveryClass: "manual", detail: ["room"] },
   workspace_removed: { recoveryClass: "manual", detail: [] },
@@ -340,10 +346,19 @@ describe("the failure contract", () => {
     record((await rig.call("create_doc", {
       title: "Invalid memory repository", description: "A memory refusal fixture.", kind: "memory", repository: "owner/repository/extra",
     })).payload);
+    for (const field of ["runtime", "os", "session"]) record((await rig.call("create_doc", {
+      title: "Invalid memory scope", description: "A memory refusal fixture.", kind: "memory", [field]: "typo",
+    })).payload);
     record((await rig.call("set_metadata", { uuid: doc.uuid, agent: "implementer" })).payload);
     record((await rig.call("create_doc", {
       title: "Memory without lifecycle", description: "A memory refusal fixture.", kind: "memory", status: "open",
     })).payload);
+    record((await rig.call("archive_memory", { operation_id: randomUUID(), uuid: doc.uuid })).payload);
+    const memoryInput = { operation_id: randomUUID(), title: "Memory operation refusal",
+      description: "A replay and stale-version refusal fixture.", text: "First text." };
+    const memory = (await rig.ok("save_memory", memoryInput)).memory;
+    record((await rig.call("save_memory", { ...memoryInput, text: "Different input." })).payload);
+    record((await rig.call("save_memory", { ...memory, operation_id: randomUUID(), version: "outdated" })).payload);
     record((await rig.call("get_help", { topic: "no-such-help-topic" })).payload);
     record((await rig.call("insert_block", {
       uuid: doc.uuid,

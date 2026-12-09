@@ -12,12 +12,13 @@ export interface HelpTopic {
 
 /** Workspace-independent orientation shared by startup and its help topic. */
 export const STARTUP_ORIENTATION =
-  "Uberblick holds documents, decisions and agent memories. " +
-  "Before starting work and whenever you look for a memory, call `get_memories` with your agent name and repository, then read relevant memories with `get_doc`. " +
-  "Before changes, search the corpus and read relevant documents and decisions with `get_doc`. " +
+  "Uberblick holds pages, decisions and agent memories. " +
+  "Before work and memory lookups, call `get_memories` with agent, repository, runtime, os and session; read with `get_doc`. " +
+  "Write memories with `save_memory` and `archive_memory`. " +
+  "Before changes, search and read relevant pages and decisions with `get_doc`. " +
   "Ask before building against a decision in force. " +
   "`list_docs` lists regular pages; `kind: \"decision\"` lists decision topics. " +
-  "Read `get_help(edit_doc)` before document writes; follow failure recovery. Conventions live in the corpus. " +
+  "Read `get_help(edit_doc)` before document writes; follow failure recovery. Corpus holds conventions. " +
   "Help: `get_help({topic})` or uberblick://help/{topic}: orientation, edit_doc, decisions, " +
   "workspaces, markdown, ablauf, wireframe, data, tools, tool-contracts.";
 
@@ -27,7 +28,7 @@ Document tools use the workspace selected when this MCP server starts. Project b
 
 ## Discover, read, edit
 
-Start with \`get_sidebar({})\` for curated entry points, \`list_docs({})\` for discovery, or \`search({query: "release plan"})\` for relevant content. Read a discovered UUID with \`get_doc\` before changing it. A document's UUID is its identity; its title is display text. Blocks have their own ids, types, text and revisions. Edit one block against the returned \`old_text\` and \`rev\`; whole-document restoration is available only through \`restore_revision\` with a hub revision ID. A revision checks this replica's current content at call time and is not a distributed lock. Read \`markdown\` for block syntax and \`data\` for dedicated collection reads.
+Start with \`get_sidebar({})\` for curated entry points, \`list_docs({})\` for discovery, or \`search({query: "release plan"})\` for relevant content. Read a discovered UUID with \`get_doc\` before changing it. A document's UUID is its identity; its title is display text. Blocks have their own ids, types, text and revisions. Edit one block against the returned \`old_text\` and \`rev\`; \`restore_revision\` restores a whole document from a hub revision ID, and \`save_memory\` replaces a whole memory against its read \`version\`. A revision checks this replica's current content at call time and is not a distributed lock. Read \`markdown\` for block syntax and \`data\` for dedicated collection reads.
 
 ## Metadata
 
@@ -64,17 +65,17 @@ Create and change documents with the fewest calls. Details live in \`decisions\`
 ## Regular page, memory or decision record
 
 - A **regular page** holds content that changes over time. Most edits belong here.
-- A **memory** (\`kind: "memory"\`) holds what an agent learned. It has no lifecycle status and may name one \`agent\` and one \`repository\`; absent scope applies generally. Discover relevant memories with \`get_memories\` and change scope with \`set_metadata\`.
+- A **memory** (\`kind: "memory"\`) holds what an agent learned. It has no lifecycle status and may name one \`agent\`, \`repository\`, \`runtime\`, \`os\` and \`session\`; absent scope applies generally. Discover with \`get_memories\`, create or replace with \`save_memory\`, and archive with \`archive_memory\`. Merge a returned look-alike and archive the duplicate. After a version refusal, merge into the returned current memory and save again.
 - A **decision record** (\`kind: "decision"\`) holds the short answer to one lasting question. Once decided, its answer is read-only and changes only through a successor record. Read \`decisions\` before you create or change one.
 - Archived documents are read-only until \`restore_doc\`.
 
 ## Create and change
 
 - \`create_doc\` needs a title and a description. On regular pages, only agents read the description: write whatever helps \`list_docs\` and \`search\` find the page; a keyword list is fine. On decision records, write a short line on why this answer was chosen or what changed; people see it in the topic's history. Tags come from \`list_tags\`.
-- \`insert_block\` adds blocks after a block id, or at the top. \`edit_block\` changes one block against the \`old_text\` and \`rev\` you read. \`move_block\` reorders existing blocks with their ids and comment anchors intact; read its help for the concurrent-edit limit. \`delete_block\` removes one. \`restore_revision\` is the whole-document exception: it restores title, blocks and data from a hub revision as a new revision, preserving history and other metadata.
+- \`insert_block\` adds blocks after a block id, or at the top. \`edit_block\` changes one block against the \`old_text\` and \`rev\` you read. \`move_block\` reorders existing blocks with their ids and comment anchors intact; read its help for the concurrent-edit limit. \`delete_block\` removes one. Whole-document exceptions: \`restore_revision\` restores title, blocks and data from a hub revision as a new revision, preserving history and other metadata; \`save_memory\` replaces a memory's title, description, text and scope against its read version.
 - Documents merge live (Yjs): people and other agents may edit at the same time and watch your changes. Change only the words that need changing; \`edit_block\` keeps everyone else's edits and comment anchors, while deleting and re-inserting a block drops them. Keep the page's overall shape; reshape a section when needed instead of lengthening a paragraph.
 - A refused edit returns \`currentText\` and \`currentRev\`: apply your change to them and retry, without another read.
-- \`set_metadata\` changes title, description, tags, links and TL;DR, a regular page's code check, an open decision's \`discussion\` and a memory's \`agent\` and \`repository\`. Structured data uses \`get_data\` and \`update_data\`.
+- \`set_metadata\` changes title, description, tags, links and TL;DR, a regular page's code check, an open decision's \`discussion\` and a memory's \`agent\`, \`repository\`, \`runtime\`, \`os\` and \`session\`. Structured data uses \`get_data\` and \`update_data\`.
 
 ## Markdown essentials
 

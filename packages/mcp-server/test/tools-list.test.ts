@@ -57,7 +57,8 @@ it("keeps the model-facing tool catalog within its byte and description budgets"
     const modelFacing = tools.map(({ name, title, description, inputSchema }) => ({
       name, title, description, inputSchema,
     }));
-    expect(Buffer.byteLength(JSON.stringify(modelFacing), "utf8")).toBeLessThanOrEqual(60_000);
+    // Memory-only write tools add their own authority boundary and input contracts.
+    expect(Buffer.byteLength(JSON.stringify(modelFacing), "utf8")).toBeLessThanOrEqual(63_000);
   } finally {
     await rig.close();
   }

@@ -14,6 +14,9 @@ import {
   setLinks,
   setMemoryAgent,
   setMemoryRepository,
+  setMemoryRuntime,
+  setMemoryOs,
+  setMemorySession,
   setTitle,
   setTldr,
 } from "@uberblick/schema";
@@ -23,11 +26,12 @@ import { strictInput } from "../inputs.js";
 import { resolveTagSelectors } from "../tag-catalog.js";
 import { DOCUMENT_WRITE, operation } from "./operation.js";
 import { roomStages } from "./helpers.js";
-import { descriptionArg, docLinkTargetArg, memoryAgentArg, memoryRepositoryArg, normalizedMemoryScope, titleArg, tldrArg, uuidArg } from "./schemas.js";
+import { descriptionArg, docLinkTargetArg, memoryAgentArg, memoryOsArg, memoryRepositoryArg, memoryRuntimeArg, memorySessionArg, normalizedMemoryScope, titleArg, tldrArg, uuidArg } from "./schemas.js";
 import { discussionTarget } from "./discussion.js";
 import type { ToolContext } from "./context.js";
+import { memoryScopeJson } from "./memory.js";
 
-const fields = ["title", "description", "tldr", "tags", "links", "discussion", "code_check", "agent", "repository"] as const;
+const fields = ["title", "description", "tldr", "tags", "links", "discussion", "code_check", "agent", "repository", "runtime", "os", "session"] as const;
 const linkArg = docLinkTargetArg.describe("Target document UUID.");
 
 // Keep malformed entries intact for the shared validator so every refusal
@@ -51,6 +55,9 @@ export const inputSchema = strictInput({
   description: descriptionArg.optional(),
   agent: memoryAgentArg.nullable().optional().describe("Memory only: one lowercase agent name without leading or trailing whitespace. A blank string or null clears it; omission keeps it."),
   repository: memoryRepositoryArg.nullable().optional().describe("Memory only: one repository as owner/name, stored lowercase. A blank string or null clears it; omission keeps it."),
+  runtime: memoryRuntimeArg.nullable().optional().describe("Memory only: claude or codex. A blank string or null clears it; omission keeps it."),
+  os: memoryOsArg.nullable().optional().describe("Memory only: linux, macos or windows. A blank string or null clears it; omission keeps it."),
+  session: memorySessionArg.nullable().optional().describe("Memory only: headless or interactive. A blank string or null clears it; omission keeps it."),
   tldr: tldrArg.optional().describe(`Person-facing regular-document summary, at most ${MAX_TLDR_LENGTH} characters. Null clears it without changing a deliberate removal mark. On a marked page, a non-null summary requires tldr_opt_in: true. Decisions have no TL;DR; open records accept null.`),
   tldr_opt_in: z.boolean().optional().describe("Pass true with a non-null tldr to lift a person's deliberate TL;DR removal. Requires a non-null tldr; false does not lift the mark."),
   tags: z.array(z.string().min(1)).optional().describe("The complete tag set, as existing catalog ids or names with case ignored. It replaces the current tags; [] clears them."),
@@ -62,7 +69,7 @@ export const inputSchema = strictInput({
     if (fields.every((field) => args[field] === undefined)) {
       ctx.addIssue({
         code: "custom",
-        message: "set_metadata needs at least one of `title`, `description`, `tldr`, `tags`, `links`, `discussion`, `code_check`, `agent` or `repository`",
+        message: "set_metadata needs at least one of `title`, `description`, `tldr`, `tags`, `links`, `discussion`, `code_check`, `agent`, `repository`, `runtime`, `os` or `session`",
       });
     }
     if (args.tldr_opt_in !== undefined && (args.tldr === undefined || args.tldr === null)) {
@@ -99,15 +106,19 @@ function forField<T>(field: typeof fields[number], validate: () => T): T {
   }
 }
 
-function memoryMetadata(kind: ReturnType<typeof getMeta>["kind"], { uuid, agent, repository }: Pick<z.infer<typeof inputSchema>, "uuid" | "agent" | "repository">) {
-  if (kind !== "memory" && (agent !== undefined || repository !== undefined)) {
-    throw new ToolError("memory_scope_unsupported", "Only a memory can name an agent or repository.", {
-      uuid, field: agent !== undefined ? "agent" : "repository", kind: kind ?? null,
+function memoryMetadata(kind: ReturnType<typeof getMeta>["kind"], { uuid, agent, repository, runtime, os, session }: Pick<z.infer<typeof inputSchema>, "uuid" | "agent" | "repository" | "runtime" | "os" | "session">) {
+  const field = Object.entries({ agent, repository, runtime, os, session }).find(([, value]) => value !== undefined)?.[0];
+  if (kind !== "memory" && field !== undefined) {
+    throw new ToolError("memory_scope_unsupported", "Only a memory can name memory scope.", {
+      uuid, field, kind: kind ?? null,
     });
   }
   return {
     agent: agent === undefined ? undefined : normalizedMemoryScope("agent", agent === null ? "" : agent),
     repository: repository === undefined ? undefined : normalizedMemoryScope("repository", repository === null ? "" : repository),
+    runtime: runtime === undefined ? undefined : normalizedMemoryScope("runtime", runtime === null ? "" : runtime),
+    os: os === undefined ? undefined : normalizedMemoryScope("os", os === null ? "" : os),
+    session: session === undefined ? undefined : normalizedMemoryScope("session", session === null ? "" : session),
   };
 }
 
@@ -126,10 +137,10 @@ function metadataCodeCheck(replica: ReturnType<ToolContext["requireWritableDoc"]
 }
 
 export const setMetadataOperation = operation(DOCUMENT_WRITE, inputSchema, (context, args, _request) => {
-  const { uuid, title, description, tldr, tldr_opt_in, tags, links, discussion, code_check, agent, repository } = args;
+  const { uuid, title, description, tldr, tldr_opt_in, tags, links, discussion, code_check, agent, repository, runtime, os, session } = args;
   const replica = context.requireWritableDoc(uuid);
   const current = getMeta(replica.doc, replica.id);
-  const memory = memoryMetadata(current.kind, { uuid, agent, repository });
+  const memory = memoryMetadata(current.kind, { uuid, agent, repository, runtime, os, session });
   // The addressed record's gate checks the topic archive. The first answer's
   // individual archive does not lock the shared topic title.
   const titleReplica = title === undefined || current.kind !== "decision" ? replica :
@@ -179,6 +190,9 @@ export const setMetadataOperation = operation(DOCUMENT_WRITE, inputSchema, (cont
     if (links !== undefined) setLinks(replica.doc, links);
     if (memory.agent !== undefined) setMemoryAgent(replica.doc, memory.agent);
     if (memory.repository !== undefined) setMemoryRepository(replica.doc, memory.repository);
+    if (memory.runtime !== undefined) setMemoryRuntime(replica.doc, memory.runtime);
+    if (memory.os !== undefined) setMemoryOs(replica.doc, memory.os);
+    if (memory.session !== undefined) setMemorySession(replica.doc, memory.session);
     if (discussionUuid !== undefined) setDiscussion(replica.doc, discussionUuid);
     if (codeCheck !== undefined) setCodeCheck(replica.doc, codeCheck);
     cleanupDeletedDocumentTags(replica.doc, context.tagCatalog());
@@ -213,7 +227,7 @@ export const setMetadataOperation = operation(DOCUMENT_WRITE, inputSchema, (cont
     tags: context.documentTags(replica),
     links: meta.links,
     ...(meta.kind === "decision" ? { discussion: meta.discussion } : {}),
-    ...(meta.kind === "memory" ? { kind: meta.kind, ...(meta.agent === undefined ? {} : { agent: meta.agent }), ...(meta.repository === undefined ? {} : { repository: meta.repository }) } : {}),
+    ...(meta.kind === "memory" ? { kind: meta.kind, ...memoryScopeJson(meta) } : {}),
     ...(meta.kind === "decision" ? {} : { code_check: meta.code_check }),
     ...durability,
   };

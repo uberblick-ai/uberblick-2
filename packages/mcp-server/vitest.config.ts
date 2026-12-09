@@ -28,6 +28,8 @@ const osSensitive = [
   "http-host-hub-channel",
   "http-host-streams",
   "log",
+  "memory-persistence",
+  "memory-tools",
   "pending-shutdown",
   "search-store",
   "server-close-reentry",

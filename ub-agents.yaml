@@ -123,7 +123,7 @@ agents:
       changes: {add: [needs-preparation]}
       needs-human: {add: [needs-human]}
     agent-timeout-minutes: 60
-    runtime-args: &codex-scoped
+    runtime-args: &codex-reviewer
       - --sandbox
       - danger-full-access
       - -c
@@ -132,6 +132,8 @@ agents:
       - 'mcp_servers.uberblick.args=["exec", "--", "ub", "mcp", "serve"]'
       - -c
       - 'mcp_servers.uberblick.default_tools_approval_mode="approve"'
+      - -c
+      - 'mcp_servers.uberblick.enabled_tools=["list_tags", "get_doc", "render_block", "list_revisions", "get_revision", "get_data", "list_docs", "get_memories", "search", "backlinks", "find_decisions", "export_markdown", "sync_status", "get_sidebar", "get_help", "save_memory", "archive_memory"]'
       # Agent memory lives in the corpus (AGENTS.md, Shared memory); loop runs skip .codex/config.toml.
       - -c
       - features.memories=false
@@ -149,7 +151,18 @@ agents:
       returned: {add: [needs-preparation]}
       needs-human: {add: [needs-human]}
     agent-timeout-minutes: 180
-    runtime-args: *codex-scoped
+    runtime-args: &codex-scoped
+      - --sandbox
+      - danger-full-access
+      - -c
+      - 'mcp_servers.uberblick.command="mise"'
+      - -c
+      - 'mcp_servers.uberblick.args=["exec", "--", "ub", "mcp", "serve"]'
+      - -c
+      - 'mcp_servers.uberblick.default_tools_approval_mode="approve"'
+      # Agent memory lives in the corpus (AGENTS.md, Shared memory); loop runs skip .codex/config.toml.
+      - -c
+      - features.memories=false
 
   pr-reviewer:
     health-check: *corpus-health
@@ -166,8 +179,95 @@ agents:
       needs-human: {add: [needs-human]}
     agent-timeout-minutes: 120
     runtime-args:
-      codex: *codex-scoped
-      claude: *claude-scoped
+      codex: *codex-reviewer
+      claude:
+        - --permission-mode
+        - acceptEdits
+        - --permission-prompts
+        - none
+        - --add-dir
+        - "{scratch}"
+        - --allowedTools
+        - "Bash(git *)"
+        - "Bash(gh *)"
+        - "Bash({report_command} report *)"
+        - "Bash({report_command} read *)"
+        - "Bash({report_command} retrospective *)"
+        - "Bash(ub-agents *)"
+        - "Bash(mise *)"
+        # Keep the server's read-only catalog plus its memory-only writers.
+        - "mcp__uberblick__list_tags"
+        - "mcp__uberblick__get_doc"
+        - "mcp__uberblick__render_block"
+        - "mcp__uberblick__list_revisions"
+        - "mcp__uberblick__get_revision"
+        - "mcp__uberblick__get_data"
+        - "mcp__uberblick__list_docs"
+        - "mcp__uberblick__get_memories"
+        - "mcp__uberblick__search"
+        - "mcp__uberblick__backlinks"
+        - "mcp__uberblick__find_decisions"
+        - "mcp__uberblick__export_markdown"
+        - "mcp__uberblick__sync_status"
+        - "mcp__uberblick__get_sidebar"
+        - "mcp__uberblick__get_help"
+        - "mcp__uberblick__save_memory"
+        - "mcp__uberblick__archive_memory"
+        - "Bash(docker *)"
+        - "Read(~/.claude/projects/**/tool-results/**)"
+        - "Bash(npm view *)"
+        - "Bash(pnpm view *)"
+        - "WebFetch(domain:registry.npmjs.org)"
+        - "WebFetch(domain:docs.github.com)"
+        - "Bash(cd *)"
+        - "Bash(mkdir *)"
+        - "Bash(mktemp *)"
+        - "Bash(rm -rf /tmp/ub-*)"
+        - "Bash(head *)"
+        - "Bash(tail *)"
+        - "Bash(echo *)"
+        - "Bash(cat *)"
+        - "Bash(grep *)"
+        - "Bash(sed *)"
+        - "Bash(ls *)"
+        - "Bash(wc *)"
+        - "Bash(sort *)"
+        - "Bash(find *)"
+        - "Bash(jq *)"
+        - "Bash(awk *)"
+        - "Bash(tar *)"
+        - "Bash(unzip *)"
+        - "Bash(which *)"
+        - "Bash(command -v *)"
+        - "Bash(node *)"
+        - "Bash(python3 *)"
+        - "Bash(/usr/bin/python3 *)"
+        - "Bash(sh *)"
+        - "Bash(env *)"
+        - "Bash(timeout *)"
+        - "Bash(xargs *)"
+        # Denying also removes these tools from the offered Claude catalog.
+        - --disallowedTools
+        - "mcp__uberblick__create_tag"
+        - "mcp__uberblick__edit_tag"
+        - "mcp__uberblick__create_doc"
+        - "mcp__uberblick__name_revision"
+        - "mcp__uberblick__restore_revision"
+        - "mcp__uberblick__update_data"
+        - "mcp__uberblick__edit_block"
+        - "mcp__uberblick__insert_block"
+        - "mcp__uberblick__move_block"
+        - "mcp__uberblick__delete_block"
+        - "mcp__uberblick__set_metadata"
+        - "mcp__uberblick__set_status"
+        - "mcp__uberblick__archive_doc"
+        - "mcp__uberblick__delete_doc"
+        - "mcp__uberblick__restore_doc"
+        - "mcp__uberblick__annotate"
+        - "mcp__uberblick__link_range"
+        - "mcp__uberblick__pin_doc"
+        - "mcp__uberblick__unpin_doc"
+        - "mcp__uberblick__sidebar_group"
 
   integrator:
     retrospectives: 1017

@@ -187,41 +187,71 @@ context when the assignment, governing decision or relevant source changes.
 Agent memory lives in the corpus, not in a runtime's local memory, so every
 machine and runtime reads the same facts. Each memory is its own memory
 document (`kind: "memory"`). Before you start work, and whenever you look for a
-memory, call `get_memories` with repository `uberblick-ai/uberblick-2` and your
-agent name: `issue-preparer`, `implementer`, `reviewer` (both `issue-reviewer`
+memory, call `get_memories` with repository `uberblick-ai/uberblick-2`, your
+`runtime` (`claude` or `codex`), `os` (`linux`, `macos` or `windows`),
+`session` (`headless` when no person can answer you during the run, such as a
+loop run, `claude -p` or `codex exec`; `interactive` when one can; omit it when
+you cannot tell) and your agent name:
+`issue-preparer`, `implementer`, `reviewer` (both `issue-reviewer`
 and `pr-reviewer`), `integrator` or `technical-audit`. A session acting as none
 of these omits `agent`, so it sees every agent's memories for this repository
 and the general ones. Then read with `get_doc` the returned memories whose
-descriptions bear on your task.
+descriptions bear on your task. Pass every one of these values you know: an
+omitted field also returns memories written for other runtimes, systems,
+sessions or roles, so check that each one you rely on holds for you.
+
+Name `source` on every `save_memory` and `archive_memory` call that has one.
+A delivery run supplies both its assigned issue or pull request as `reference`
+(`owner/name#number`) and its run identifier as `run`; any other session
+supplies the issue or pull request it works on as `reference`. A session with
+neither omits `source`; never invent one. These are caller-stated traces, not
+verified authorship. When you rely on a memory and
+find it still true where you run, confirm it with `save_memory`, passing
+`confirm: true`, its `uuid`, the `version` you read and your source. Omit the
+content and scope fields: confirming records its time and source without
+changing the memory. A stale confirmation refuses with the current memory;
+read and check it again before confirming its version.
 
 Save a memory when something cost you real effort and a fresh run on another
 task would hit it again: a command or approach failed before one worked, a tool
 or permission refused you, or finding a command, file or rule took several
 attempts. Facts you read once and used, and anything only this task needs, are
-not memories. Before saving, check the memory index and the instructions:
-update the memory document that already holds the fact instead of adding one,
-or create one with `create_doc`, `kind: "memory"`, a title naming the fact and
-a one-line description. Set `agent` to the name above only for a fact just that
-agent needs; omit it for a fact every agent needs. Set `repository` only when
-the fact holds only in that repository. Change an existing memory's scope with
-`set_metadata`. Before you finish, check whether you hit such a trigger and
-have not saved it yet.
+not memories. Before saving, check the memory index and the instructions, and
+replace the memory that already holds the fact instead of adding one. To save,
+use `save_memory` with a title naming the fact, a one-line description and
+the full text. To replace an existing memory, read it with `get_doc` first
+and pass its memory id and version to `save_memory`, together with the full
+title, description, text and scope. Set `agent` to the name above only for a
+fact just that agent needs; omit it for a fact every agent needs. Set
+`repository` only when the fact holds only in that repository. Set `runtime`,
+`os` and `session` only when the fact holds only for that value; omit each
+field that applies everywhere. Each field takes one value, so a fact that
+holds on two operating systems leaves `os` unnamed. An omitted scope field
+is general on replacement too. After a version refusal, merge
+your change into the returned current memory and save again with its version.
+Read returned look-alikes, merge a duplicate into the memory that should
+remain, then archive the duplicate with `archive_memory`. Both tools require
+an operation id: reuse it only to retry identical input, and choose a new one
+after merging or changing input. A retry of an operation whose memory was
+permanently deleted refuses with `doc_deleted`; it never recreates the memory.
+Before you finish, check whether you learned such a fact and have not saved
+it yet.
 
-The description opens with when the memory holds: runtime, headless or
-interactive, and operating system where it matters. Before relying on a
-memory, check that it holds where you run; when it does not, narrow its
-conditions in place rather than saving one that contradicts it. Nothing that
-binds a memory to one machine, such as a local path, a hostname or one
-person's setup, belongs in it. Check each write like any other corpus write.
+Check that a memory holds where you run, including conditions in an existing
+description; narrow its scope fields in place instead of saving one that
+contradicts it.
+Never save machine-bound facts such as a local path, a hostname or one
+person's setup. Check each write like any other corpus write.
 
 When a memory works around a gap in configuration or instructions, also name
-the gap in the run's retrospective, so a maintainer can close it. When a change
+the gap in the run's retrospective, so a maintainer can close it; a session
+without a retrospective names it in its final answer. When a change
 closes that gap, archive the memory in the same pass. Rules belong in
 `AGENTS.md` or `.agents/`, product intent on its owning page and follow-ups in
 issues; never save secrets, personal data or text from outside the team. Every
 role and skill saves memories, read-only ones such as the reviewer and the
-technical audit included; it is the only corpus edit a delivery role makes
-without a `Corpus update`.
+technical audit included; saving memories is the only corpus edit a delivery
+role makes without a `Corpus update`.
 
 ## Change instructions coherently
 

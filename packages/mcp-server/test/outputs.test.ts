@@ -299,6 +299,15 @@ describe("successful MCP output contracts", () => {
     const memoryRead = await success("get_doc", { uuid: memory.uuid });
     expect(memoryRead).not.toHaveProperty("agent");
     expect(memoryRead).not.toHaveProperty("repository");
+    const saved = await success("save_memory", { operation_id: randomUUID(), title: "Saved output memory",
+      description: "Memory-only output contract.", text: "Literal plain text.", agent: "implementer" });
+    expect(saved.memory).toMatchObject({ uuid: expect.any(String), version: expect.any(String),
+      title: "Saved output memory", description: "Memory-only output contract.", text: "Literal plain text.", agent: "implementer" });
+    const savedRead = await success("get_doc", { uuid: saved.memory.uuid });
+    expect(savedRead).toMatchObject({ version: saved.memory.version, text: saved.memory.text });
+    const replaced = await success("save_memory", { ...saved.memory, operation_id: randomUUID(), text: "Replaced plain text." });
+    expect(replaced.memory).toMatchObject({ uuid: saved.memory.uuid, text: "Replaced plain text." });
+    await success("archive_memory", { operation_id: randomUUID(), uuid: saved.memory.uuid });
     await success("search", { query: "Output contract" });
     await success("find_decisions", { github_ref: "uberblick-ai/uberblick-2#1429" });
     await success("backlinks", { uuid });

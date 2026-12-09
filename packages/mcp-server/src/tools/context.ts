@@ -56,6 +56,7 @@ import { activeTagCatalog } from "../tag-catalog.js";
 import { isoTimestamp } from "../timestamps.js";
 import { TLDR_AFTER_CONTENT_CHANGE } from "./descriptions.js";
 import type { DecisionAnswer, insertedBlockInputSchema, inlineArg } from "./schemas.js";
+import { memoryScopeJson } from "./memory.js";
 
 /** The one-line prompt a mutating tool carries when a document has none. */
 const DESCRIPTION_NUDGE =
@@ -303,8 +304,7 @@ export function createToolContext(replicas: Replicas, work: ServerWork, help = n
       ...(pinned === undefined ? {} : { pinned }),
       ...(entry.kind === "memory" ? {
         kind: "memory" as const,
-        ...(entry.agent === undefined ? {} : { agent: entry.agent }),
-        ...(entry.repository === undefined ? {} : { repository: entry.repository }),
+        ...memoryScopeJson(entry),
       } : {}),
       ...(entry.kind === "decision" ? {
         kind: "decision" as const,
