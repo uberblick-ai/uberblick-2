@@ -1,5 +1,6 @@
 [tools]
-node = "26"
+# Pinned below 26.14, whose node:test tracing breaks scripts/node-test-budgets (#2765); return to "26" with that fix.
+node = "26.13.1"
 pnpm = "10"
 fnox = "1"
 # Line counts for the CI health report: code without comments or blank lines.
