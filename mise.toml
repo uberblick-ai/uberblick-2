@@ -1,5 +1,7 @@
 [tools]
-node = "26"
+# Exact, so a Node release never changes CI without a commit. Bump it in its own
+# PR, together with Dockerfile.review. 26.14+ waits for #2765.
+node = "26.13.1"
 pnpm = "10"
 fnox = "1"
 # Line counts for the CI health report: code without comments or blank lines.
