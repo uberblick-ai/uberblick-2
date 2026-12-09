@@ -1,5 +1,5 @@
 [tools]
-node = "26"
+node = "26.15.0"
 pnpm = "10"
 fnox = "1"
 # Line counts for the CI health report: code without comments or blank lines.
