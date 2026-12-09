@@ -4,6 +4,7 @@
 # `mise run review` builds an immutable `git archive` context with *this* file,
 # and never passes secrets, host mounts, privileged mode, or the Docker socket.
 # Changing it is standalone Tier-3 work — it only takes effect once on main.
+# Same exact Node as mise.toml; bump both together.
 FROM node:26.15.0-bookworm
 
 ENV CI=true

@@ -1,4 +1,6 @@
 [tools]
+# Exact, so a Node release never changes CI without a commit. Bump it in its own
+# PR, together with Dockerfile.review.
 node = "26.15.0"
 pnpm = "10"
 fnox = "1"
