@@ -14,9 +14,9 @@ beforeEach((context) => {
 });
 
 // Subscribing to start binds the end callback to the test's async context.
-// The root is the only test whose start has no TestContext.
+// Root starts also have a TestContext on newer Node releases.
 subscribe("tracing:node.test:start", (event) => {
-	if (getTestContext() === undefined && event.name === "<root>") roots.add(event);
+	if (event.name === "<root>" && event.nesting === 0 && event.type === "test") roots.add(event);
 });
 
 // This public lifecycle event runs after afterEach and context.after cleanup,
@@ -29,6 +29,8 @@ subscribe("tracing:node.test:end", (event) => {
 		type: event.type,
 		endedAt: performance.now(),
 		workerStartedAt,
-		root: roots.has(event),
+		// Ordinary tests, including those named <root>, abort before end;
+		// the worker root stays active. Older Node roots have no context.
+		root: roots.has(event) && !getTestContext()?.signal.aborted,
 	})}\n`);
 });
