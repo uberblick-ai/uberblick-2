@@ -1,4 +1,12 @@
 {
   "enabledMcpjsonServers": ["uberblick"],
-  "autoMemoryEnabled": false
+  "autoMemoryEnabled": false,
+  "permissions": {
+    "allow": [
+      "mcp__uberblick__get_memories",
+      "mcp__uberblick__get_doc",
+      "mcp__uberblick__save_memory",
+      "mcp__uberblick__archive_memory"
+    ]
+  }
 }
