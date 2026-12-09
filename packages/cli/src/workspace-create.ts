@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { defaultWorkspaceDatabasePath, storeWorkspaceName } from "@uberblick/mcp-server";
+import { acquireWorkspaceRemovalRole, defaultWorkspaceDatabasePath, storeWorkspaceName } from "@uberblick/mcp-server";
 import { validateWorkspaceName } from "@uberblick/schema";
 import { ensureLocalSigningSecret, SigningSecretExposureError } from "@uberblick/mcp-server/project-config";
 import { resolveMcpConfig } from "./budget.js";
 import { type CommandArgs, usageError } from "./command.js";
-import { acquireInitLock, seedLockPath } from "@uberblick/mcp-server/init-lock";
+import { acquireInitLock } from "@uberblick/mcp-server/init-lock";
 import type { Io } from "./io.js";
 import { PROJECT_CONFIG_FILE, type ProjectBinding, findProjectConfig, resolveProjectBinding, writeProjectBinding } from "@uberblick/mcp-server/project-binding";
 import { seedStarterDocs } from "./starter.js";
@@ -48,7 +48,14 @@ export async function createWorkspaceCommand({ positionals, values }: CommandArg
   const path = join(process.cwd(), PROJECT_CONFIG_FILE);
   let previous: ProjectBinding | null = null;
   let output = "";
+  let creation: { close(): void } | undefined;
   try {
+    const env = { ...process.env, WORKSPACE_ID: uuid, UB_WORKSPACE_ID: uuid, UB_HUB_URL: "local", HUB_URL: undefined,
+      HUB_AUTH_TOKEN: undefined, HUB_ADMISSION: undefined,
+      UBERBLICK_DB: defaultWorkspaceDatabasePath(uuid, process.env) };
+    const { deviceLogin: _deviceLogin, ...base } = resolveMcpConfig(env);
+    // Explicit offline config prevents an existing localhost login from dialing a hub.
+    const config = { ...base, authSecret: null };
     const lock = await acquireInitLock(process.env, { command: "ub workspace create" });
     try {
       // Reject an invalid target before creating a replica. An ancestor binding
@@ -62,28 +69,28 @@ export async function createWorkspaceCommand({ positionals, values }: CommandArg
         if (!(error instanceof SigningSecretExposureError)) throw error;
         io.err(`ub workspace create: ${error.message}.\n`);
       }
-      const env = { ...process.env, WORKSPACE_ID: uuid, UB_WORKSPACE_ID: uuid, UB_HUB_URL: "local", HUB_URL: undefined,
-        HUB_AUTH_TOKEN: undefined, HUB_ADMISSION: undefined,
-        UBERBLICK_DB: defaultWorkspaceDatabasePath(uuid, process.env) };
       if (existsSync(env.UBERBLICK_DB)) throw new Error("generated workspace already exists; retry creation");
-      const { deviceLogin: _deviceLogin, ...base } = resolveMcpConfig(env);
-      const config = { ...base, authSecret: null };
-      // The explicit config prevents even an existing login for localhost from
-      // making creation dial a hub. The seed has its own shared writer lock.
-      const seedLock = await acquireInitLock(process.env, { path: seedLockPath(), command: "ub workspace create" });
-      try {
-        storeWorkspaceName(config, name);
-        await seedStarterDocs(env, config, values["no-starters"]);
-        await fillMainRepositoryFromOrigin(uuid, null, config.databasePath);
-      } finally { seedLock.release(); }
+      creation = acquireWorkspaceRemovalRole(config.databasePath, "creating");
+      // Make the protected replica visible to uninstall's inventory before
+      // releasing the configuration lock and allowing independent seeds.
+      storeWorkspaceName(config, name);
+    } finally { lock.release(); }
+    await seedStarterDocs(env, config, values["no-starters"]);
+    await fillMainRepositoryFromOrigin(uuid, null, config.databasePath);
+    const publication = await acquireInitLock(process.env, { command: "ub workspace create" });
+    try {
+      // Another create in this directory may have completed while we seeded.
+      previous = findProjectConfig() === path ? resolveProjectBinding({ env: {} }).binding : null;
       writeProjectBinding(binding, { path });
       output = `${useBindingLines(binding, previous, path, "created")}open the new workspace with: ub open\n`;
-    } finally { lock.release(); }
+    } finally { publication.release(); }
     io.out(output);
     reportEnvironmentBinding(io);
     return 0;
   } catch (error) {
     io.err(`ub workspace create: ${error instanceof Error ? error.message : "creation failed"}. Project binding unchanged.\n`);
     return 1;
+  } finally {
+    creation?.close();
   }
 }

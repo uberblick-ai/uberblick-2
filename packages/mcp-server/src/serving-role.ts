@@ -4,7 +4,7 @@
  * Removing or replacing a live sidecar invalidates this file-based lock.
  */
 
-import { closeSync, lstatSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -69,9 +69,7 @@ function openServingLock(lockPath: string): {
   };
 }
 
-/** Hold the same exclusion as ub open until synchronous removal finishes. */
-export function acquireWorkspaceRemovalRole(databasePath: string, action: "removing" | "detaching" = "removing"): { close(): void } {
-  const lockPath = `${databasePath}.serving-lock`;
+function acquireExclusiveRole(lockPath: string, busyMessage: string): { close(): void } {
   mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 });
   const { lock, assertCurrent } = openServingLock(lockPath);
   try {
@@ -81,7 +79,7 @@ export function acquireWorkspaceRemovalRole(databasePath: string, action: "remov
   } catch (error) {
     lock.close();
     if (isBusy(error)) {
-      throw new Error(`a running \`ub open\` is serving this workspace; stop that run before ${action} it`);
+      throw new Error(busyMessage);
     }
     throw error;
   }
@@ -92,6 +90,32 @@ export function acquireWorkspaceRemovalRole(databasePath: string, action: "remov
       lock.close();
     },
   };
+}
+
+/**
+ * Callers hold the init lock while acquiring this role. A creator makes its
+ * database discoverable before releasing init, then holds its role through
+ * binding publication. Removers retain both roles through every unlink.
+ */
+export function acquireWorkspaceRemovalRole(databasePath: string, action: "removing" | "detaching" | "creating" = "removing"): { close(): void } {
+  const creatingPath = `${databasePath}.creating-lock`;
+  const acquireCreation = () => acquireExclusiveRole(creatingPath,
+    `a running \`ub workspace create\` is creating this workspace; wait for it to finish before ${action} it`);
+  if (action === "creating") return acquireCreation();
+  const creation = existsSync(creatingPath) ? acquireCreation() : undefined;
+  try {
+    const serving = acquireExclusiveRole(`${databasePath}.serving-lock`,
+      `a running \`ub open\` is serving this workspace; stop that run before ${action} it`);
+    return {
+      close() {
+        try { serving.close(); }
+        finally { creation?.close(); }
+      },
+    };
+  } catch (error) {
+    creation?.close();
+    throw error;
+  }
 }
 
 function parseHolder(value: unknown): ServingReplicaHolder | null {

@@ -34,6 +34,7 @@ const osSensitive = [
   "project-binding-ownership",
   "remote",
   "serve",
+  "starter",
   "status",
   "storage",
   "storage-layout",
