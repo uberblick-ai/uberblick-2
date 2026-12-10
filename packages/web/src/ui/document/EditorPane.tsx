@@ -70,6 +70,7 @@ import { SyncDot } from "../status/SyncDot.js";
 import { CodeCheckTrigger } from "../status/CodeCheckTrigger.js";
 import { useDocumentSyncActivity } from "../status/document-sync-activity.js";
 import { DocMetaLine } from "./DocChrome.js";
+import { MemoryReview } from "./MemoryReview.js";
 import type { DocumentActionProps } from "./DocChrome.js";
 import { threadIdFromActivation, threadIdFromTarget } from "../comments/threads.js";
 import type { SelectThread, ThreadView } from "../comments/threads.js";
@@ -1161,6 +1162,8 @@ export function EditorPane({
           codeChecks={meta?.code_check}
           historyNav={historyControl}
         />
+        {meta?.kind === "memory" && <MemoryReview key={connection.room} connection={connection}
+          directory={directoryConnection} displayName={author} archived={archived || historyActive} docLinks={docLinks} />}
         {beforeAnswer}
         <div className={answerClassName}>
           {!decision && <TldrCallout

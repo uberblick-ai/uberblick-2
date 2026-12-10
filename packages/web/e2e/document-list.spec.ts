@@ -1,9 +1,9 @@
 /** Real search, client convergence, current-answer navigation and browser history. */
 
 import { devices, expect, test } from "@playwright/test";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import * as Y from "yjs";
-import { appendBlock, EXAMPLE_TAGS, initDoc, setKind, setMemoryAgent, setMemoryRepository, setMemoryRuntime, setMemoryOs, setMemorySession, setTags } from "@uberblick/schema";
+import { appendBlock, EXAMPLE_TAGS, initDoc, memoryContent, serializeMemoryContent, setKind, setMemoryAgent, setMemoryConfirmation, setMemorySource, setMemoryRepository, setMemoryRuntime, setMemoryOs, setMemorySession, setTags } from "@uberblick/schema";
 import { activateControl, createDoc, docTitle, editor, setupHarness } from "./app-helpers.js";
 import type { Locator, Page } from "@playwright/test";
 import { McpAgent } from "./mcp-agent.js";
@@ -11,7 +11,8 @@ import type { McpSession } from "./mcp-agent.js";
 import { expectMcp } from "./settle.js";
 import { renderedText } from "./contrast-helpers.js";
 
-const { harness, openApp } = setupHarness({ app: { readySelector: ".ub-document-sidebar" } });
+const memoryReviewer = "Browser memory reviewer";
+const { harness, openApp } = setupHarness({ gitUserName: memoryReviewer, app: { readySelector: ".ub-document-sidebar" } });
 
 let mcpAgent: McpAgent | null = null;
 
@@ -127,6 +128,7 @@ test("memories have their own tab and scope, keep list state on Back and remain 
   const uuid = randomUUID();
   const title = docTitle("Memory compatibility");
   const source = new Y.Doc();
+  let sourceVersion = "";
   try {
     initDoc(source, { uuid, title, description: "A schema-created memory." });
     setKind(source, "memory");
@@ -137,13 +139,32 @@ test("memories have their own tab and scope, keep list state on Back and remain 
     setMemorySession(source, "headless");
     setTags(source, EXAMPLE_TAGS.filter((tag) => tag.name === "mcp").map((tag) => tag.id));
     appendBlock(source, { type: "paragraph", text: "A note to edit." });
+    sourceVersion = createHash("sha256").update(serializeMemoryContent(memoryContent(source))).digest("hex");
+    setMemorySource(source, { reference: "uberblick-ai/uberblick-2#2750", run: "memory-e2e" }, sourceVersion);
+    setMemoryConfirmation(source, { version: sourceVersion, confirmedAt: Date.now(), source: { reference: "uberblick-ai/uberblick-2#2750", run: "confirmation-e2e" } });
     await harness().seedDocument(source);
   } finally { source.destroy(); }
-  const page = await openApp(browser, `/${harness().workspace}/all`, { readySelector: ".ub-docs-heading" });
-  await expect(page.getByRole("tab", { name: /^Documents/ })).toHaveAttribute("aria-selected", "true");
+  const queuePath = `/${harness().workspace}/all?tab=memories&state=awaiting-review`;
+  const page = await openApp(browser, queuePath, { readySelector: ".ub-docs-heading" });
+  const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
   const row = page.locator(".ub-docs-row", { hasText: title });
   const memories = page.getByRole("tab", { name: /^Memories/ });
-  await activateControl(memories);
+  await expect(memories).toHaveAttribute("aria-selected", "true");
+  const state = page.getByRole("combobox", { name: "Memory state", exact: true });
+  await expect(state).toHaveValue("awaiting-review");
+  await expect(row.locator(".ub-docs-memory-state")).toHaveText("New");
+  if (touch) {
+    await state.tap();
+    await state.selectOption("new");
+    await page.keyboard.press("Escape");
+  } else {
+    await state.focus();
+    await state.press("Home");
+    await state.press("ArrowDown");
+    await state.press("ArrowDown");
+  }
+  await expect(state).toHaveValue("new");
+  await state.selectOption("awaiting-review");
   await expect(row).toBeVisible();
   await activateControl(page.getByRole("tab", { name: /^Documents/ }));
   await expect(row).toHaveCount(0);
@@ -177,6 +198,9 @@ test("memories have their own tab and scope, keep list state on Back and remain 
     const paint = await renderedText(page, ".ub-memory-scope");
     expect(paint.length).toBeGreaterThan(0);
     for (const reading of paint) expect(reading.ratio).toBeGreaterThanOrEqual(4.5);
+    const statePaint = await renderedText(page, ".ub-docs-memory-state");
+    expect(statePaint.length).toBeGreaterThan(0);
+    for (const reading of statePaint) expect(reading.ratio).toBeGreaterThanOrEqual(4.5);
   }
   if (testInfo.project.name === "chromium") {
     const apple = await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform));
@@ -190,6 +214,11 @@ test("memories have their own tab and scope, keep list state on Back and remain 
   await expect(editor(page)).toHaveText("A note to edit.");
   await expect(page.locator(".ub-lifecycle-badge")).toHaveCount(0);
   await expect(page.locator(".ub-memory-scope")).toHaveText("Agent: implementer · Repository: uberblick-ai/uberblick-2 · Runtime: codex · OS: linux · Session: headless");
+  const review = page.getByRole("region", { name: "Memory review", exact: true });
+  await expect(review.locator(".ub-memory-review-state")).toHaveText("New");
+  await expect(review).toContainText("Content source: uberblick-ai/uberblick-2#2750 · Run memory-e2e");
+  await expect(review).toContainText("Last confirmed");
+  await expect(review).toContainText("Run confirmation-e2e");
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     expect(await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)).toBe(colorScheme === "dark");
@@ -205,8 +234,34 @@ test("memories have their own tab and scope, keep list state on Back and remain 
     expect(paint.length).toBeGreaterThan(0);
     for (const reading of paint) expect(reading.ratio).toBeGreaterThanOrEqual(4.5);
   }
-  await editor(page).fill("An edited note.");
   const reader = agent().open({ name: "memory-compatibility-e2e" });
+  const markReviewed = review.getByRole("button", { name: "Mark reviewed", exact: true });
+  if (touch) await markReviewed.tap();
+  else { await markReviewed.focus(); await markReviewed.press("Enter"); }
+  await expect(review.locator(".ub-memory-review-state")).toHaveText("Reviewed");
+  await expect(review).toContainText(`Reviewed by ${memoryReviewer}`);
+  await expectMcp(() => reader.call<{ version: string; reviewState: string; review: { reviewedBy: string; reviewedWhere: string; version: string } }>("get_doc", { uuid }), (doc) => {
+    expect(doc).toMatchObject({ version: sourceVersion, reviewState: "reviewed", review: { reviewedBy: memoryReviewer, reviewedWhere: "web", version: sourceVersion } });
+  });
+  await page.goBack();
+  await expect(state).toHaveValue("awaiting-review");
+  await expect(row).toHaveCount(0);
+  await page.goForward();
+  await expect(markReviewed).toBeVisible();
+  await editor(page).fill("An edited note.");
+  await expect(review.locator(".ub-memory-review-state")).toHaveText("Changed since review");
+  await expect(review).toContainText("Changes since review");
+  await expect(review.locator("[data-revision-change='added']", { hasText: "edited" })).toHaveCount(1);
+  await expect(review.locator("[data-revision-change='removed']").first()).toBeVisible();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const paint = await renderedText(page, ".ub-memory-review");
+    expect(paint.length).toBeGreaterThan(0);
+    for (const reading of paint) expect(reading.ratio).toBeGreaterThanOrEqual(4.5);
+    const bounds = await review.evaluate(element => ({ clipped: element.scrollWidth > element.clientWidth, right: element.getBoundingClientRect().right, viewport: innerWidth }));
+    expect(bounds.clipped).toBe(false);
+    expect(bounds.right).toBeLessThanOrEqual(bounds.viewport);
+  }
   await expectMcp(() => reader.call<{ kind: string; agent: string; repository: string; runtime: string; os: string; session: string; blocks: Array<{ text: string }> }>("get_doc", { uuid }), (doc) => {
     expect(doc).toMatchObject({ kind: "memory", agent: "implementer", repository: "uberblick-ai/uberblick-2", runtime: "codex", os: "linux", session: "headless" });
     expect(doc.blocks.map((block) => block.text)).toEqual(["An edited note."]);
@@ -214,9 +269,16 @@ test("memories have their own tab and scope, keep list state on Back and remain 
   await page.goBack();
   await expect(memories).toHaveAttribute("aria-selected", "true");
   await expect(search).toHaveValue(title);
+  await expect(state).toHaveValue("awaiting-review");
   await expect(page.getByRole("button", { name: "Filter by tags" })).toContainText("mcp");
   await expect(page.getByRole("columnheader", { name: /Title/ })).toHaveAttribute("aria-sort", "ascending");
   await expect(listedTitles(page)).toHaveText([title]);
+  await expect(row.locator(".ub-docs-memory-state")).toHaveText("Changed since review");
+  if (!touch) {
+    await row.locator(".ub-docs-open").click();
+    await markReviewed.click();
+    await expect(review.locator(".ub-memory-review-state")).toHaveText("Reviewed");
+  }
 });
 
 test("the list and palette search fragments and block languages through the serving replica", async ({ browser }) => {

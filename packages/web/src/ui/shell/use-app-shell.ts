@@ -52,7 +52,9 @@ export function useAppShell() {
   const navigation = useShellNavigation(environment, rooms, navigate, layout.closeSidebarDrawer);
   const onCreate = useCreateDocument({ ...rooms, ...environment, ...navigation });
   useDocumentStubRepair(rooms);
-  const documentListState = documentList ?? INITIAL_DOCUMENT_LIST_STATE;
+  const documentListState = documentList ?? (route.kind === "all" && route.memoryState !== undefined
+    ? { ...INITIAL_DOCUMENT_LIST_STATE, mode: "memory" as const, memoryStateFilter: route.memoryState }
+    : INITIAL_DOCUMENT_LIST_STATE);
   const displayedHistory = { ...history, now: () => { rememberRevisionHeader(historyBack.current); history.now(); } };
   return { environment, layout, sync, rooms, history: displayedHistory, historyBack, alter, pins, archive, threads, readings,
     navigation, onCreate, navigate, documentListState, onDocumentListStateChange };

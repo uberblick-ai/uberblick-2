@@ -21,6 +21,7 @@ export {
   setMemorySession,
   setMemorySource,
   setMemoryConfirmation,
+  setMemoryReview,
   setMemoryArchiveSource,
   setLinks,
   setStatus,
@@ -32,8 +33,10 @@ export {
   MEMORY_RUNTIMES, MEMORY_OS, MEMORY_SESSIONS, normalizeMemoryRuntime,
   normalizeMemoryOs, normalizeMemorySession, normalizeMemoryScopeValue,
   normalizeMemorySource, normalizeMemoryConfirmation,
+  MEMORY_REVIEW_PERIOD_MS, memoryContent, serializeMemoryContent, memoryReviewChanged, memoryReviewState,
+  normalizeMemoryReview, normalizeMemoryReviewInfo,
 } from "./memory.js";
-export type { MemorySource, MemoryConfirmation, MemoryTraceFields } from "./memory.js";
+export type { MemorySource, MemoryConfirmation, MemoryTraceFields, MemoryContent, MemoryReviewInfo, MemoryReview, MemoryReviewFields, MemoryReviewState } from "./memory.js";
 export {
   DATA_KEY, DATA_LIMITS, applyDocData, prepareDocData, getDocDataEntries, readDocData, summarizeDocData,
 } from "./data.js";
@@ -123,6 +126,7 @@ export type {
 } from "./revisions.js";
 export type { RevisionCellComparison, RevisionRowComparison } from "./revision-blocks.js";
 export type { TextSpan } from "./revision-sequence.js";
+export { diffWords } from "./revision-sequence.js";
 
 export {
   COMMENT_MARK,

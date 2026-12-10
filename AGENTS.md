@@ -200,6 +200,12 @@ descriptions bear on your task. Pass every one of these values you know: an
 omitted field also returns memories written for other runtimes, systems,
 sessions or roles, so check that each one you rely on holds for you.
 
+A `new` or `changed-since-review` memory is a hint to verify before relying on
+it. A `reviewed` or `due` memory is text a person accepted; rely on it where
+it still holds. Every memory reaches agents regardless of review state. Review
+does not replace checking whether a memory applies, and no MCP tool sets or
+clears a person's review.
+
 Name `source` on every `save_memory` and `archive_memory` call that has one.
 A delivery run supplies both its assigned issue or pull request as `reference`
 (`owner/name#number`) and its run identifier as `run`; any other session

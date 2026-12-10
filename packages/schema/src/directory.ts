@@ -15,8 +15,9 @@ import { readCodeChecks } from "./code-check.js";
 import {
   normalizeMemoryAgent, normalizeMemoryRepository, normalizeMemoryScopeValue, readMemoryFields,
   normalizeMemorySource, normalizeMemoryConfirmation, readMemoryTraceFields,
+  memoryContent, memoryReviewChanged, normalizeMemoryReviewInfo, readMemoryReviewFields,
 } from "./memory.js";
-import type { MemorySource, MemoryConfirmation, MemoryTraceFields } from "./memory.js";
+import type { MemorySource, MemoryConfirmation, MemoryTraceFields, MemoryReviewInfo, MemoryReviewFields } from "./memory.js";
 import { resolveDecisionTopics } from "./decisions.js";
 import { canonicalRelatedPages, readRelatedPages } from "./decision-related.js";
 import type {
@@ -54,7 +55,7 @@ export const UPDATED_AT_COARSENESS_MS = 5 * 60_000;
  */
 const DIRECTORY_UPDATED_AT_KEY = "updatedAt";
 
-interface StoredEntry extends MemoryTraceFields {
+interface StoredEntry extends MemoryTraceFields, MemoryReviewFields {
   title: string;
   tags: string[];
   deleted?: boolean;
@@ -123,6 +124,9 @@ export function directoryStubDiffers(
     (meta.kind === "memory" && (stub.agent !== meta.agent || stub.repository !== meta.repository ||
       stub.runtime !== meta.runtime || stub.os !== meta.os || stub.session !== meta.session ||
       JSON.stringify(readMemoryTraceFields(meta.kind, stub)) !== JSON.stringify(readMemoryTraceFields(meta.kind, meta)))) ||
+    (meta.kind === "memory" && fields !== undefined && (
+      JSON.stringify(stub.memoryReview) !== JSON.stringify(fields.memoryReview ?? undefined) ||
+      stub.memoryReviewChanged !== (fields.memoryReviewChanged ?? undefined))) ||
     (fields?.openThreadCount !== undefined && stub.openThreadCount !== fields.openThreadCount) ||
     (meta.kind !== "decision" && fields?.code_check !== undefined && !sameCodeChecks(stub.code_check, fields.code_check)) ||
     (meta.kind === "decision" && (
@@ -416,6 +420,7 @@ function readStored(value: unknown): StoredEntry | null {
     ...readMemoryFields(lifecycle.kind, candidate.agent, candidate.repository,
       candidate.runtime, candidate.os, candidate.session),
     ...readMemoryTraceFields(lifecycle.kind, candidate),
+    ...readMemoryReviewFields(lifecycle.kind, candidate),
     ...(openThreadCount === undefined ? {} : { openThreadCount }),
     ...(codeCheck === undefined ? {} : { code_check: codeCheck }),
     ...(lifecycle.kind === "decision" ? readDecisionFields(value as Record<string, unknown>) : {}),
@@ -438,6 +443,7 @@ function carryForward(next: StoredEntry, from: StoredEntry | null): StoredEntry 
     ...(from?.status === undefined ? {} : { status: from.status }),
     ...readMemoryFields(from?.kind, from?.agent, from?.repository, from?.runtime, from?.os, from?.session),
     ...readMemoryTraceFields(from?.kind, from ?? {}),
+    ...readMemoryReviewFields(from?.kind, from ?? {}),
     ...(from?.openThreadCount === undefined ? {} : { openThreadCount: from.openThreadCount }),
     ...(from?.kind === "decision" || from?.code_check === undefined ? {} : { code_check: from.code_check }),
     ...(from?.kind === "decision" ? readDecisionFields(from as unknown as Record<string, unknown>) : {}),
@@ -480,6 +486,9 @@ export interface DirectoryUpsert {
   memorySourceVersion?: string | null;
   memoryConfirmation?: MemoryConfirmation | null;
   memoryArchiveSource?: MemorySource | null;
+  /** Memory-only review cache: omission preserves, null clears. */
+  memoryReview?: MemoryReviewInfo | null | undefined;
+  memoryReviewChanged?: boolean | null | undefined;
   /**
    * The document's lifecycle state. Omission carries it forward; the empty
    * string clears only status. Pair validation belongs to the document setters.
@@ -510,7 +519,8 @@ export type DecisionDirectoryFields = Pick<DirectoryUpsert,
 
 export type DocumentDirectoryFields = DecisionDirectoryFields & Pick<DirectoryUpsert,
   "agent" | "repository" | "runtime" | "os" | "session" |
-  "memorySource" | "memorySourceVersion" | "memoryConfirmation" | "memoryArchiveSource"> & {
+  "memorySource" | "memorySourceVersion" | "memoryConfirmation" | "memoryArchiveSource" |
+  "memoryReview" | "memoryReviewChanged"> & {
     openThreadCount: number; code_check?: CodeCheck[];
   };
 
@@ -524,6 +534,8 @@ export function documentDirectoryFields(doc: Y.Doc, authoritativeUuid?: string):
       runtime: meta.runtime ?? null, os: meta.os ?? null, session: meta.session ?? null,
       memorySource: meta.memorySource ?? null, memorySourceVersion: meta.memorySourceVersion ?? null,
       memoryConfirmation: meta.memoryConfirmation ?? null, memoryArchiveSource: meta.memoryArchiveSource ?? null,
+      memoryReview: meta.memoryReview === undefined ? null : normalizeMemoryReviewInfo(meta.memoryReview),
+      memoryReviewChanged: meta.memoryReview === undefined ? null : memoryReviewChanged(memoryContent(doc, authoritativeUuid), meta.memoryReview),
     } : {}),
     openThreadCount: listAnnotations(doc).filter((thread) => thread.resolved !== true).length,
     ...(meta.kind === "decision" ? {} : { code_check: meta.code_check ?? [] }),
@@ -551,7 +563,7 @@ export function documentStubFields(doc: Y.Doc, authoritativeUuid?: string) {
  * changedAt is the authored change time, or null for receipt, replay or restore;
  * now supplies createdAt backfill independently of a delayed authored stamp.
  */
-// known limit: older writers erase memory stub scope and traces until a current replica opens the room; revisit when all supported clients preserve them.
+// known limit: older writers erase memory stub scope, traces and review until a current replica opens the room; revisit when all supported clients preserve them.
 export function repairDirectoryStub(
   doc: Y.Doc,
   directory: Y.Doc,
@@ -631,6 +643,13 @@ function memoryTrace(kind: DocumentKind | undefined, entry: DirectoryUpsert, exi
   return readMemoryTraceFields(kind, cache);
 }
 
+function memoryReviewCache(kind: DocumentKind | undefined, entry: DirectoryUpsert, existing: StoredEntry | null) {
+  return readMemoryReviewFields(kind, {
+    memoryReview: entry.memoryReview === undefined ? existing?.memoryReview : entry.memoryReview,
+    memoryReviewChanged: entry.memoryReviewChanged === undefined ? existing?.memoryReviewChanged : entry.memoryReviewChanged,
+  });
+}
+
 /**
  * Upserts on create/rename/retag retain observed tombstones. An offline upsert
  * that has not seen an archive can win the whole-entry conflict and resurrect
@@ -665,6 +684,12 @@ export function upsertDirectoryEntry(
   if (entry.memoryConfirmation !== undefined && entry.memoryConfirmation !== null &&
     normalizeMemoryConfirmation(entry.memoryConfirmation) === null) {
     throw new Error("Invalid memory confirmation");
+  }
+  if (entry.memoryReview !== undefined && entry.memoryReview !== null && normalizeMemoryReviewInfo(entry.memoryReview) === null) {
+    throw new Error("Invalid memory review");
+  }
+  if (entry.memoryReviewChanged !== undefined && entry.memoryReviewChanged !== null && typeof entry.memoryReviewChanged !== "boolean") {
+    throw new Error("Invalid memory review comparison");
   }
   if (isDirectoryEntryDeleted(dirDoc, entry.uuid)) return;
   const docs = getDirectoryMap(dirDoc);
@@ -713,6 +738,7 @@ export function upsertDirectoryEntry(
       ...(status === undefined ? {} : { status }),
       ...memoryScope(kind, entry, existing),
       ...memoryTrace(kind, entry, existing),
+      ...memoryReviewCache(kind, entry, existing),
       ...(openThreadCount === undefined ? {} : { openThreadCount }),
       ...(codeCheck === undefined ? {} : { code_check: codeCheck }),
       ...(kind === "decision" ? readDecisionFields(cache) : {}),
@@ -859,6 +885,7 @@ function toEntry(uuid: string, stored: StoredEntry, dirDoc: Y.Doc, recordArchive
     ...(stored.status === undefined ? {} : { status: stored.status }),
     ...readMemoryFields(stored.kind, stored.agent, stored.repository, stored.runtime, stored.os, stored.session),
     ...readMemoryTraceFields(stored.kind, stored),
+    ...readMemoryReviewFields(stored.kind, stored),
     ...(stored.openThreadCount === undefined ? {} : { openThreadCount: stored.openThreadCount }),
     ...(stored.kind === "decision" || stored.code_check === undefined ? {} : { code_check: stored.code_check }),
     ...decisionFields,

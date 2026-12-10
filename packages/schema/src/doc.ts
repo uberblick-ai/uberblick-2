@@ -10,8 +10,9 @@ import {
   normalizeMemoryAgent, normalizeMemoryOs, normalizeMemoryRepository,
   normalizeMemoryRuntime, normalizeMemorySession, readMemoryFields,
   normalizeMemorySource, normalizeMemoryConfirmation, readMemoryTraceFields,
+  normalizeMemoryReview,
 } from "./memory.js";
-import type { MemorySource, MemoryConfirmation } from "./memory.js";
+import type { MemorySource, MemoryConfirmation, MemoryReview } from "./memory.js";
 import {
   InvalidDocumentLifecycleError,
   InvalidSupersedesReferenceError,
@@ -264,6 +265,7 @@ export function getMeta(ydoc: Y.Doc, authoritativeUuid?: string): DocMeta & { tl
   const approvalFingerprint = readDecisionString(meta.get("approvalFingerprint"));
   const rejectionReason = readDecisionString(meta.get("rejectionReason"));
   const authorship = meta.get("memoryAuthorship") as { source?: unknown; version?: unknown } | null | undefined;
+  const memoryReview = lifecycle.kind === "memory" ? normalizeMemoryReview(meta.get("memoryReview")) : null;
   return {
     uuid: typeof uuid === "string" ? uuid : "",
     title: typeof title === "string" ? title : "",
@@ -281,6 +283,7 @@ export function getMeta(ydoc: Y.Doc, authoritativeUuid?: string): DocMeta & { tl
       memorySource: authorship?.source, memorySourceVersion: authorship?.version,
       memoryConfirmation: meta.get("memoryConfirmation"), memoryArchiveSource: meta.get("memoryArchiveSource"),
     }),
+    ...(memoryReview === null ? {} : { memoryReview }),
     ...(supersedes === undefined ? {} : { supersedes }),
     ...(governs === undefined ? {} : { governs, related }),
     ...(decision ? { discussion } : {}),
@@ -385,6 +388,14 @@ export function setMemoryConfirmation(ydoc: Y.Doc, confirmation: MemoryConfirmat
   if (normalized === null) throw new Error("Invalid memory confirmation");
   if (getMeta(ydoc).kind !== "memory") throw new Error("Only memories carry a confirmation");
   ydoc.transact(() => { getMetaMap(ydoc).set("memoryConfirmation", normalized ?? null); });
+}
+
+/** The web action records attribution, version and reviewed content as one value. */
+export function setMemoryReview(ydoc: Y.Doc, review: MemoryReview): void {
+  const normalized = normalizeMemoryReview(review);
+  if (normalized === null) throw new Error("Invalid memory review");
+  if (getMeta(ydoc).kind !== "memory") throw new Error("Only memories carry a review");
+  ydoc.transact(() => { getMetaMap(ydoc).set("memoryReview", normalized); });
 }
 
 export function setMemoryArchiveSource(ydoc: Y.Doc, source: MemorySource | undefined): void {

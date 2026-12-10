@@ -2,12 +2,13 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
-import { compareDirectoryEntries, decisionCurrentRecord, readDirectoryTags, resolveDecisionTopics } from "@uberblick/schema";
+import { compareDirectoryEntries, decisionCurrentRecord, memoryReviewState, readDirectoryTags, resolveDecisionTopics } from "@uberblick/schema";
 import type { DecisionTopicState, DirectoryEntry, SidebarGroup, TagCatalogEntry } from "@uberblick/schema";
 import type { RoomConnection } from "../collab/rooms.js";
 import { useRoomStatus } from "../ui/hooks.js";
 import { LifecycleBadge } from "../ui/document/LifecycleBadge.js";
 import { MemoryScope } from "../ui/document/MemoryScope.js";
+import { MEMORY_REVIEW_LABELS } from "../ui/document/memory-review-state.js";
 import { TOPIC_STATES } from "../ui/document/decision-state.js";
 import { formatTimestamp, useTimestampClock } from "../ui/timestamps.js";
 import { PickerList } from "../ui/PickerList.js";
@@ -65,10 +66,19 @@ const STATE_LABELS: Record<StateFilter, string> = {
   "changed-after-approval": "Changed after approval",
 };
 
+const MEMORY_STATE_FILTERS = ["all", "awaiting-review", "new", "reviewed", "changed-since-review", "due"] as const;
+type MemoryStateFilter = (typeof MEMORY_STATE_FILTERS)[number];
+const MEMORY_STATE_LABELS: Record<MemoryStateFilter, string> = {
+  all: "All",
+  "awaiting-review": "Awaiting review",
+  ...MEMORY_REVIEW_LABELS,
+};
+
 export interface DocumentListState {
   query: string;
   mode: Mode;
   stateFilter: StateFilter;
+  memoryStateFilter?: MemoryStateFilter;
   selectedTags: string[];
   relevance: boolean;
   sort: { order: Order; direction: Direction };
@@ -78,6 +88,7 @@ export const INITIAL_DOCUMENT_LIST_STATE: DocumentListState = {
   query: "",
   mode: "working",
   stateFilter: "all",
+  memoryStateFilter: "all",
   selectedTags: [],
   relevance: false,
   sort: { order: "changed", direction: INITIAL_DIRECTION.changed },
@@ -269,8 +280,8 @@ function RowTags({ tags, title, onPick }: { tags: readonly TagCatalogEntry[]; ti
   );
 }
 
-function noMatchesMessage({ mode, stateFilter, selectedLabels, query, synced, hasFilters, hasDocuments }: { mode: Mode; stateFilter: StateFilter; selectedLabels: readonly string[]; query: string; synced: boolean; hasFilters: boolean; hasDocuments: boolean }): string {
-  if (hasFilters) return `No ${MODE_EMPTY_LABELS[mode]}${synced ? "" : " synced so far"}${mode === "decision" && stateFilter !== "all" ? ` with state "${STATE_LABELS[stateFilter]}"` : ""}${selectedLabels.length === 0 ? "" : ` tagged ${selectedLabels.map((label) => `"${label}"`).join(" or ")}`}${query.trim() === "" ? "." : ` match "${query}".`}`;
+function noMatchesMessage({ mode, stateLabel, selectedLabels, query, synced, hasFilters, hasDocuments }: { mode: Mode; stateLabel: string | null; selectedLabels: readonly string[]; query: string; synced: boolean; hasFilters: boolean; hasDocuments: boolean }): string {
+  if (hasFilters) return `No ${MODE_EMPTY_LABELS[mode]}${synced ? "" : " synced so far"}${stateLabel === null ? "" : ` with state "${stateLabel}"`}${selectedLabels.length === 0 ? "" : ` tagged ${selectedLabels.map((label) => `"${label}"`).join(" or ")}`}${query.trim() === "" ? "." : ` match "${query}".`}`;
   if (hasDocuments) return synced ? "No documents in this workspace." : "No documents among the documents synced so far.";
   return synced ? "No documents in this workspace yet." : "Nothing here yet — the directory has not synced on this client.";
 }
@@ -326,6 +337,7 @@ export function DocumentList({
   const [localState, setLocalState] = useState(INITIAL_DOCUMENT_LIST_STATE);
   const listState = state ?? localState;
   const { query, stateFilter, sort } = listState;
+  const memoryStateFilter = MEMORY_STATE_FILTERS.find((option) => option === listState.memoryStateFilter) ?? "all";
   const selectedTags = listState.selectedTags ?? [];
   const relevance = listState.relevance ?? query.trim() !== "";
   const catalog = useTagCatalog(catalogConnection);
@@ -339,7 +351,7 @@ export function DocumentList({
   // Browser history may contain a type removed by a newer client.
   const mode: Mode = MODES.find((option) => option === listState.mode) ?? "working";
   const updateState = (patch: Partial<DocumentListState>): void => {
-    const next = { ...listState, mode, selectedTags, relevance, ...patch };
+    const next = { ...listState, mode, selectedTags, relevance, memoryStateFilter, ...patch };
     setLocalState(next);
     onStateChange?.(next);
   };
@@ -348,17 +360,26 @@ export function DocumentList({
   const rowTags = useMemo(() => new Map(modeRows.map((entry) => [entry.uuid, catalog === null ? [] : readDirectoryTags(entry, catalog.connection.ydoc)])), [modeRows, catalog]);
   const rows = useMemo(
     () => {
-      const filtered = modeRows.filter((entry) => (selectedIds.length === 0 || (rowTags.get(entry.uuid) ?? []).some((tag) => selectedIds.includes(tag.id))) && (mode !== "decision" || stateFilter === "all"
-        || (stateFilter === "changed-after-approval" ? entry.approvalChanged : entry.topicState === stateFilter)));
+      const filtered = modeRows.filter((entry) => {
+        if (selectedIds.length > 0 && !(rowTags.get(entry.uuid) ?? []).some((tag) => selectedIds.includes(tag.id))) return false;
+        if (mode === "decision" && stateFilter !== "all") return stateFilter === "changed-after-approval" ? entry.approvalChanged : entry.topicState === stateFilter;
+        if (mode === "memory" && memoryStateFilter !== "all") {
+          const reviewState = memoryReviewState(entry, now);
+          return memoryStateFilter === "awaiting-review" ? reviewState !== "reviewed" : reviewState === memoryStateFilter;
+        }
+        return true;
+      });
       if (searchText === "") return sortDirectory(filtered, sort.order, sort.direction);
       if (searchUnavailable || searchPending) return [];
       const ranked = rankDocumentSearchRows(filtered, hits);
       return relevance ? ranked : sortDirectory(ranked, sort.order, sort.direction);
     },
-    [modeRows, mode, searchText, searchUnavailable, searchPending, hits, selectedIds, rowTags, stateFilter, sort, relevance],
+    [modeRows, mode, searchText, searchUnavailable, searchPending, hits, selectedIds, rowTags, stateFilter, memoryStateFilter, now, sort, relevance],
   );
-  const hasFilters = searchText !== "" || mode !== "working" || selectedIds.length > 0 || stateFilter !== "all";
-  const emptyMessage = noMatchesMessage({ mode, stateFilter, selectedLabels, query, synced: status.synced, hasFilters, hasDocuments: entries.some((entry) => !entry.deleted) });
+  const stateLabel = mode === "decision" && stateFilter !== "all" ? STATE_LABELS[stateFilter]
+    : mode === "memory" && memoryStateFilter !== "all" ? MEMORY_STATE_LABELS[memoryStateFilter] : null;
+  const hasFilters = searchText !== "" || mode !== "working" || selectedIds.length > 0 || stateLabel !== null;
+  const emptyMessage = noMatchesMessage({ mode, stateLabel, selectedLabels, query, synced: status.synced, hasFilters, hasDocuments: entries.some((entry) => !entry.deleted) });
 
   return (
     <section className="ub-pane ub-page-pane">
@@ -398,6 +419,17 @@ export function DocumentList({
                 }}
               >
                 {STATE_FILTERS.map((option) => <option key={option} value={option}>{STATE_LABELS[option]}</option>)}
+              </select>
+              <FilterChevron />
+            </label>}
+            {mode === "memory" && <label className="ub-docs-state-filter ub-docs-filter-control">
+              <span aria-hidden="true">State</span>
+              <span aria-hidden="true" className="ub-docs-filter-value">{MEMORY_STATE_LABELS[memoryStateFilter]}</span>
+              <select aria-label="Memory state" className="ub-docs-state-select" value={memoryStateFilter} onChange={(event) => {
+                const value = MEMORY_STATE_FILTERS.find((option) => option === event.currentTarget.value);
+                if (value !== undefined) updateState({ memoryStateFilter: value });
+              }}>
+                {MEMORY_STATE_FILTERS.map((option) => <option key={option} value={option}>{MEMORY_STATE_LABELS[option]}</option>)}
               </select>
               <FilterChevron />
             </label>}
@@ -466,7 +498,7 @@ export function DocumentList({
                   <p className="ub-muted ub-docs-empty" role={searchUnavailable || searchPending ? "status" : undefined}>
                     {searchUnavailable ? `Search is unavailable.${status.synced ? "" : " The directory covers only documents synced so far."}` : searchPending ? "Searching…" : emptyMessage}
                   </p>
-                  {hasFilters && !searchPending && <Button variant="plain" size="custom" type="button" className={`ub-docs-clear-filters ${CLEAR_FILTERS}`} onClick={() => updateState({ query: "", selectedTags: [], mode: "working", stateFilter: "all", relevance: false })}>Clear filters</Button>}
+                  {hasFilters && !searchPending && <Button variant="plain" size="custom" type="button" className={`ub-docs-clear-filters ${CLEAR_FILTERS}`} onClick={() => updateState({ query: "", selectedTags: [], mode: "working", stateFilter: "all", memoryStateFilter: "all", relevance: false })}>Clear filters</Button>}
                 </td>
               </tr>
             ) : (
@@ -488,6 +520,7 @@ export function DocumentList({
                         </span>
                         <MemoryScope kind={entry.kind} agent={entry.agent} repository={entry.repository}
                           runtime={entry.runtime} os={entry.os} session={entry.session} />
+                        {mode === "memory" && <span className="ub-docs-memory-state block ub-type-ui text-(--muted-foreground)">{MEMORY_REVIEW_LABELS[memoryReviewState(entry, now)]}</span>}
                       </span>
                       {/* Topic rows stay one line: the
                           answer, detailed state and comments live on the topic

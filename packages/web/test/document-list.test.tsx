@@ -232,6 +232,73 @@ function entry(over: Partial<DirectoryEntry> & { uuid: string }): DirectoryEntry
   return { title: "", tags: [], ...over };
 }
 
+describe("memory review discovery", () => {
+  it("shows all four states and filters the review queue without hiding memories from the tab count", async () => {
+    const now = Date.UTC(2026, 11, 9);
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    const review = { reviewedBy: "Sam", reviewedAt: now, reviewedWhere: "web" as const, version: "a".repeat(64) };
+    const host = await mount(<DocumentList connection={room(directoryRoom(WORKSPACE))} entries={[
+      entry({ uuid: ONE, title: "New note", kind: "memory" }),
+      entry({ uuid: TWO, title: "Reviewed note", kind: "memory", memoryReview: review }),
+      entry({ uuid: THREE, title: "Changed note", kind: "memory", memoryReview: review, memoryReviewChanged: true }),
+      entry({ uuid: FOUR, title: "Due note", kind: "memory", memoryReview: { ...review, reviewedAt: now - 90 * 24 * 60 * 60 * 1000 - 1 } }),
+    ]} groups={[]} onSelect={() => {}} onTogglePin={null} />);
+    await act(async () => fireEvent.keyDown(within(host).getByRole("tab", { name: /^Memories/ }), { key: "Enter" }));
+    const state = within(host).getByRole<HTMLSelectElement>("combobox", { name: "Memory state" });
+    expect([...state.options].map((option) => option.textContent)).toEqual(["All", "Awaiting review", "New", "Reviewed", "Changed since review", "Due"]);
+    expect([...host.querySelectorAll(".ub-docs-memory-state")].map((node) => node.textContent).sort()).toEqual(["Changed since review", "Due", "New", "Reviewed"]);
+    for (const [value, titles] of [
+      ["awaiting-review", ["Changed note", "Due note", "New note"]],
+      ["new", ["New note"]], ["reviewed", ["Reviewed note"]],
+      ["changed-since-review", ["Changed note"]], ["due", ["Due note"]],
+      ["all", ["Changed note", "Due note", "New note", "Reviewed note"]],
+    ] as const) {
+      await act(async () => fireEvent.change(state, { target: { value } }));
+      expect(rowTitles(host).sort()).toEqual(titles);
+      expect(within(host).getByRole("tab", { name: /^Memories/ }).textContent).toBe("Memories4");
+    }
+  });
+
+  it("opens the awaiting-review address, restores its selected filter on Back and resets through All documents", async () => {
+    const directory = directoryDoc();
+    const target = room(roomForDoc(WORKSPACE, ONE)).ydoc;
+    initDoc(target, { uuid: ONE, title: "New note" });
+    setKind(target, "memory");
+    appendBlock(target, { type: "paragraph", text: "Review this memory." });
+    upsertDirectoryEntry(directory, { uuid: ONE, title: "New note", kind: "memory" });
+    const address = allPath(WORKSPACE, "awaiting-review");
+    expect(parseRoute(address, null)).toEqual({ kind: "all", workspace: { uuid: WORKSPACE, segment: WORKSPACE }, memoryState: "awaiting-review" });
+    expect(canonicalPath(parseRoute(address, null))).toBe(address);
+    const host = await openApp(address);
+    const state = (): HTMLSelectElement => within(host).getByRole<HTMLSelectElement>("combobox", { name: "Memory state" });
+    expect(state().value).toBe("awaiting-review");
+    expect(rowTitles(host)).toEqual(["New note"]);
+    await act(async () => fireEvent.change(state(), { target: { value: "new" } }));
+    await act(async () => openButtons(host)[0]?.click());
+    await traverseHistory("back");
+    expect(state().value).toBe("new");
+    expect(window.location.pathname + window.location.search).toBe(address);
+    await act(async () => within(host).getByRole("button", { name: "All documents" }).click());
+    expect(window.location.search).toBe("");
+    expect(within(host).getByRole("tab", { name: /^Documents/ }).getAttribute("aria-selected")).toBe("true");
+    await traverseHistory("back");
+    expect(state().value).toBe("new");
+  });
+
+  it("names an empty state filter and clears it with the other list filters", async () => {
+    const host = await mount(<DocumentList connection={room(directoryRoom(WORKSPACE))}
+      entries={[entry({ uuid: ONE, title: "New note", kind: "memory" })]} groups={[]} onSelect={() => {}} onTogglePin={null} />);
+    await act(async () => fireEvent.keyDown(within(host).getByRole("tab", { name: /^Memories/ }), { key: "Enter" }));
+    await act(async () => fireEvent.change(within(host).getByRole("combobox", { name: "Memory state" }), { target: { value: "reviewed" } }));
+    expect(within(host).getByText('No memories with state "Reviewed".')).not.toBeNull();
+    await act(async () => within(host).getByRole("button", { name: "Clear filters" }).click());
+    expect(within(host).getByRole("tab", { name: /^Documents/ }).getAttribute("aria-selected")).toBe("true");
+    await act(async () => fireEvent.keyDown(within(host).getByRole("tab", { name: /^Memories/ }), { key: "Enter" }));
+    expect(within(host).getByRole<HTMLSelectElement>("combobox", { name: "Memory state" }).value).toBe("all");
+    expect(rowTitles(host)).toEqual(["New note"]);
+  });
+});
+
 describe("the All documents tab counts", () => {
   /** Each type has an empty number until the directory answers. */
   function countLine(host: HTMLElement): string {
