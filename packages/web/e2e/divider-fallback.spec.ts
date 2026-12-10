@@ -300,6 +300,18 @@ test("horizontal caret movement skips consecutive opaque blocks while other arro
       }, forward);
       try {
         await page.keyboard.press(forward ? "ArrowRight" : "ArrowLeft");
+        await info.attach(`opaque-caret-${forward ? "forward" : "backward"}`, {
+          body: JSON.stringify(await editor(page).evaluate(element => {
+            const view = (element as HTMLElement & { editor: Editor }).editor.view;
+            const native = document.getSelection();
+            return { state: view.state.selection.toJSON(),
+              native: native?.anchorNode != null && native.focusNode != null ? {
+                anchor: view.posAtDOM(native.anchorNode, native.anchorOffset),
+                head: view.posAtDOM(native.focusNode, native.focusOffset),
+              } : null };
+          })),
+          contentType: "application/json",
+        });
         expect(await editor(page).evaluate(element =>
           (element as HTMLElement & { staleSelection?: boolean }).staleSelection)).toBe(true);
         await expect.poll(() => editor(page).evaluate(element => {

@@ -86,7 +86,15 @@ test("typed and pasted bare addresses become stored links with a plain-text Undo
   await expect(links).toHaveCount(0);
 });
 
-test("primary, Ctrl and Cmd clicks and Enter open isolated tabs while Shift-click extends selection", { tag: "@webkit" }, async ({ page }) => {
+test("Enter on a focused live external link opens its target", { tag: "@webkit" }, async ({ page }) => {
+  await openDoc(page);
+  const link = page.locator(".ub-editor a.ub-link");
+  await link.focus();
+  await expectPopup(page, () => page.keyboard.press("Enter"));
+  await expect(editor(page)).toHaveText(TEXT);
+});
+
+test("primary, Ctrl and Cmd clicks open isolated tabs while Shift-click extends selection", { tag: "@webkit" }, async ({ page }) => {
   await openDoc(page);
   const link = page.locator(".ub-editor a.ub-link");
   for (const modifiers of [[], ["Control"], ["Meta"]] as const) {
@@ -99,10 +107,6 @@ test("primary, Ctrl and Cmd clicks and Enter open isolated tabs while Shift-clic
       await expect(editor(page)).toHaveText(TEXT);
     });
   }
-  await page.reload();
-  await expect(link).toBeVisible();
-  await link.focus();
-  await expectPopup(page, () => page.keyboard.press("Enter"));
   await page.reload();
   await expect(editor(page)).toHaveText(TEXT);
   await expect(link).toHaveAttribute("href", TARGET);

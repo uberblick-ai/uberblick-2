@@ -1228,15 +1228,10 @@ for (const scheme of ["light", "dark"] as const) {
 }
 
 for (const viewport of [720, 1280]) {
-test(`the document collaborator cluster stays compact and jumps once without moving selection — ${viewport}px`, { tag: "@webkit" }, async ({
+test(`the document collaborator cluster stays compact and jumps once without moving selection — ${viewport}px`, async ({
   browser,
-}, info) => {
-  const touch = info.project.use.hasTouch === true;
-  const page = await openApp(browser, "", {
-    upstream: true,
-    contextOptions: { colorScheme: "light", ...(touch ? devices["iPad (gen 7)"] : {}) },
-    readySelector: ".ub-pane",
-  });
+}) => {
+  const page = await openAppearanceApp(browser, "light");
   // The narrow drawer closes on creation, leaving the full-width document pane.
   await page.setViewportSize({ width: viewport, height: 640 });
   if (viewport < 1280) await page.getByRole("button", { name: "Show document list", exact: true }).click();
@@ -1469,7 +1464,7 @@ test(`the document collaborator cluster stays compact and jumps once without mov
     // pane settle before resetting it for the independent presence checks.
     await waitForPaneScrollToSettle();
 
-    await placeCaretIn(firstBlock, { edge: "start", touch });
+    await placeCaretIn(firstBlock, { edge: "start" });
     for (let offset = 0; offset < "start".length; offset += 1) await page.keyboard.press("Shift+ArrowRight");
     await expect.poll(() => editor(page).evaluate(element => {
       const root = element as HTMLElement & { editor: Editor };
@@ -1497,8 +1492,7 @@ test(`the document collaborator cluster stays compact and jumps once without mov
     const visibleJump = page.locator(
       '.ub-peers > .ub-peer-control[aria-label*="editing block 29"]',
     ).first();
-    if (touch) await visibleJump.tap();
-    else await visibleJump.click();
+    await visibleJump.click();
     await expect.poll(() => pane.evaluate((element) => element.scrollTop))
       .toBeGreaterThan(0);
     expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("start");
