@@ -425,11 +425,10 @@ async function positionCaret(target: Locator, edge: "start" | "end", explicit = 
       const selection = owner.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
+      // Import scripted setup through the selection listener, before the next
+      // key's DOM flush can reconcile it as part of that key's own handling.
+      owner.dispatchEvent(new Event("selectionchange"));
     }, edge);
-    // A non-moving native key flushes this selection into ProseMirror before
-    // the test sends its actual input. End can move a triple-click selection
-    // into the following paragraph/cell instead of placing this target's caret.
-    await page.keyboard.press("Shift");
   } else await page.keyboard.press(edge === "start" ? keys.lineStart : keys.lineEnd);
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 }

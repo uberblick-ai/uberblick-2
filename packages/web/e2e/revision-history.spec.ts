@@ -2754,9 +2754,11 @@ test.describe("document history through ub open", () => {
     });
   }
 
-  test("a Split drag retains its native range when release precedes the editor's selection read", { tag: "@webkit" }, async ({ browser, browserName }, info) => {
-    const page = await openApp(browser, "/", { readySelector: ".ub-pane", contextOptions: { viewport: { width: 1440, height: 900 } } });
-    const title = docTitle("Split drag before selection read");
+  test("a Split drag retains its range through presentation reconciliation and release past its column", { tag: "@webkit" }, async ({ browser, browserName }, info) => {
+    const page = await openApp(browser, "/", { readySelector: ".ub-pane", contextOptions: {
+      ...(browserName === "webkit" ? devices["iPad (gen 7) landscape"] : { viewport: { width: 1440, height: 900 } }),
+    } });
+    const title = docTitle("Split drag through reconciliation");
     const uuid = await newDocument(page, title);
     await serveHistory(page, [
       { id: "latest", author: null, startedAt: 2_000, endedAt: null },
@@ -2775,7 +2777,7 @@ test.describe("document history through ub open", () => {
       const start = await paragraph.boundingBox();
       const end = await other.locator(":scope > p").filter({ hasText: `The ${excluded} fox stays.` }).boundingBox();
       if (start === null || end === null) throw new Error("Missing comparison paragraph");
-      await own.evaluate((element, chromium) => {
+      await own.evaluate(element => {
         const root = element as ProbedRevisionSide;
         const view = root.editor.view;
         const attributes = view.props.attributes ?? {};
@@ -2790,37 +2792,16 @@ test.describe("document history through ub open", () => {
           first: null, updated: null, release: null,
         };
         root.dragSelectionProbe = probe;
-        let pressed = false;
-        const press = (event: MouseEvent): void => { pressed = event.button === 0 && root.contains(event.target as Node); };
-        const hold = (event: Event): void => {
-          const native = document.getSelection();
-          const selected = read();
-          if (!pressed || native?.isCollapsed !== false || selected === null) return;
-          // Keep the browser's range while preventing the editor from reading selectionchange.
-          event.stopImmediatePropagation();
-          if (probe.first !== null) return;
-          probe.first = selected;
-          if (chromium) {
-            // A presentation update exercises Chromium's deferred selection reconciliation.
-            view.setProps({ attributes: state => ({ ...(typeof attributes === "function" ? attributes(state) : attributes),
-              "data-selection-probe": "held" }) });
-          }
-          probe.updated = read();
-        };
         const release = (): void => { probe.release = read(); };
-        document.addEventListener("mousedown", press, true);
-        document.addEventListener("selectionchange", hold, true);
-        // Window capture observes stale editor state before the comparison's release handler.
+        // Observe the completed range before the framework handles release.
         window.addEventListener("mouseup", release, true);
         root.resumeDragSelection = () => {
-          document.removeEventListener("mousedown", press, true);
-          document.removeEventListener("selectionchange", hold, true);
           window.removeEventListener("mouseup", release, true);
           view.setProps({ attributes });
           delete root.dragSelectionProbe;
           delete root.resumeDragSelection;
         };
-      }, browserName === "chromium");
+      });
       try {
         await page.mouse.move(start.x + 20, start.y + 10);
         await page.mouse.down();
@@ -2833,6 +2814,38 @@ test.describe("document history through ub open", () => {
           const head = root.editor.view.posAtDOM(native.focusNode, native.focusOffset);
           return root.editor.state.selection.anchor === anchor && root.editor.state.selection.head === head;
         }), { message: "The press caret has reached the editor before native dragging starts" }).toBe(true);
+        await page.mouse.move(start.x + 100, start.y + 10, { steps: 6 });
+        await expect.poll(() => own.evaluate(element => {
+          const root = element as ProbedRevisionSide;
+          const native = document.getSelection();
+          if (native === null || native.isCollapsed || native.anchorNode === null || native.focusNode === null ||
+            !root.contains(native.anchorNode) || !root.contains(native.focusNode)) return false;
+          return root.editor.state.selection.anchor === root.editor.view.posAtDOM(native.anchorNode, native.anchorOffset) &&
+            root.editor.state.selection.head === root.editor.view.posAtDOM(native.focusNode, native.focusOffset);
+        }), { message: "The framework owns the nonempty native drag before presentation reconciliation" }).toBe(true);
+        await own.evaluate(element => {
+          const root = element as ProbedRevisionSide;
+          const probe = root.dragSelectionProbe;
+          if (probe === undefined) throw new Error("Missing native drag probe");
+          const view = root.editor.view;
+          const attributes = view.props.attributes ?? {};
+          const read = () => {
+            const native = document.getSelection();
+            if (native === null || native.anchorNode === null || native.focusNode === null ||
+              !root.contains(native.anchorNode) || !root.contains(native.focusNode)) return null;
+            return { anchor: view.posAtDOM(native.anchorNode, native.anchorOffset), head: view.posAtDOM(native.focusNode, native.focusOffset),
+              text: native.toString(), stateAnchor: view.state.selection.anchor, stateHead: view.state.selection.head };
+          };
+          probe.first = read();
+          // Reconcile between native input events, after the drag reached editor state.
+          view.setProps({ attributes: state => ({ ...(typeof attributes === "function" ? attributes(state) : attributes),
+            "data-selection-probe": "dragging" }) });
+          probe.updated = read();
+        });
+        const reconciled = await own.evaluate(element => (element as ProbedRevisionSide).dragSelectionProbe);
+        if (reconciled === undefined) throw new Error("Missing reconciled native drag probe");
+        expect(reconciled.first).not.toBeNull();
+        expect(reconciled.updated).toEqual(reconciled.first);
         await page.mouse.move(end.x + 90, end.y + 10, { steps: 12 });
         const held = await own.evaluate(element => {
           const root = element as HTMLElement & { editor: Editor };
@@ -2845,14 +2858,21 @@ test.describe("document history through ub open", () => {
         });
         expect(held.text).not.toBe("");
         expect(held.anchor).not.toBe(held.head);
-        expect([held.stateAnchor, held.stateHead]).not.toEqual([held.anchor, held.head]);
+        expect([held.stateAnchor, held.stateHead]).toEqual([held.anchor, held.head]);
         await page.mouse.up();
         const probe = await own.evaluate(element => (element as ProbedRevisionSide).dragSelectionProbe);
         if (probe === undefined) throw new Error("Missing native drag probe");
-        await info.attach(`stale-drag-${word}`, { body: JSON.stringify(probe), contentType: "application/json" });
+        await info.attach(`reconciled-drag-${word}`, { body: JSON.stringify(probe), contentType: "application/json" });
         expect(probe.first).not.toBeNull();
         expect(probe.release).toEqual(held);
         expect(probe.updated).toEqual(probe.first);
+        await own.evaluate(async element => {
+          const view = (element as ProbedRevisionSide).editor.view;
+          const attributes = view.props.attributes ?? {};
+          view.setProps({ attributes: state => ({ ...(typeof attributes === "function" ? attributes(state) : attributes),
+            "data-selection-probe": "released" }) });
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        });
         await expect.poll(() => own.evaluate(element => {
           const root = element as HTMLElement & { editor: Editor };
           const native = document.getSelection();
@@ -2882,8 +2902,10 @@ test.describe("document history through ub open", () => {
     }
   });
 
-  test("ordinary Split pointer and keyboard selection stays native on either side", { tag: "@webkit" }, async ({ browser }) => {
-    const page = await openApp(browser, "/", { readySelector: ".ub-pane", contextOptions: { viewport: { width: 1440, height: 900 } } });
+  test("ordinary Split pointer and keyboard selection stays native on either side", { tag: "@webkit" }, async ({ browser, browserName }) => {
+    const page = await openApp(browser, "/", { readySelector: ".ub-pane", contextOptions: {
+      ...(browserName === "webkit" ? devices["iPad (gen 7) landscape"] : { viewport: { width: 1440, height: 900 } }),
+    } });
     const title = docTitle("Native Split selection");
     const uuid = await newDocument(page, title);
     await serveHistory(page, [
@@ -2941,7 +2963,9 @@ test.describe("document history through ub open", () => {
   });
 
   test("side by side, rows line up, selections stay on one side and copies keep authored content", { tag: "@webkit" }, async ({ browser, browserName }, info) => {
-    const page = await openApp(browser, "/", { readySelector: ".ub-pane", contextOptions: { viewport: { width: 1440, height: 900 } } });
+    const page = await openApp(browser, "/", { readySelector: ".ub-pane", contextOptions: {
+      ...(browserName === "webkit" ? devices["iPad (gen 7) landscape"] : { viewport: { width: 1440, height: 900 } }),
+    } });
     const title = docTitle("Side by side rows");
     const uuid = await newDocument(page, title);
     await serveHistory(page, [
@@ -2998,12 +3022,30 @@ test.describe("document history through ub open", () => {
       const paragraph = own.locator(":scope > p").filter({ hasText: `The ${word} fox stays.` });
       const start = await paragraph.boundingBox();
       const end = await other.locator(":scope > p").filter({ hasText: `The ${excluded} fox stays.` }).boundingBox();
-      if (start === null || end === null) throw new Error("Missing comparison paragraph");
+      const bounds = await own.boundingBox();
+      if (start === null || end === null || bounds === null) throw new Error("Missing comparison paragraph");
+      const readSelection = () => own.evaluate(element => {
+        const root = element as HTMLElement & { editor: Editor };
+        const native = document.getSelection();
+        if (native === null || native.anchorNode === null || native.focusNode === null ||
+          !root.contains(native.anchorNode) || !root.contains(native.focusNode)) return null;
+        return { anchor: root.editor.view.posAtDOM(native.anchorNode, native.anchorOffset),
+          head: root.editor.view.posAtDOM(native.focusNode, native.focusOffset), text: native.toString(),
+          stateAnchor: root.editor.state.selection.anchor, stateHead: root.editor.state.selection.head };
+      });
       // Native pointer selection that leaves its column must keep both endpoints in its host.
       await page.mouse.move(start.x + 20, start.y + 10);
       await page.mouse.down();
-      await page.mouse.move(end.x + 90, end.y + 10, { steps: 12 });
+      const edge = end.x > start.x ? bounds.x + bounds.width - 2 : bounds.x + 2;
+      // Sample a real range inside the column before the pointer crosses its edge.
+      await page.mouse.move(edge, start.y + 10, { steps: Math.ceil(Math.abs(edge - start.x - 20) / 5) });
+      const held = await readSelection();
+      if (held === null) throw new Error("The native drag left its comparison side before the pointer reached its edge");
+      expect(held.anchor).not.toBe(held.head);
+      expect([held.stateAnchor, held.stateHead]).toEqual([held.anchor, held.head]);
+      await page.mouse.move(end.x + 90, end.y + 10, { steps: Math.ceil(Math.abs(end.x + 90 - edge) / 5) });
       await page.mouse.up();
+      await expect.poll(readSelection).toEqual(held);
       await expect.poll(() => own.evaluate(element => {
         const selection = window.getSelection();
         return { nonempty: selection !== null && !selection.isCollapsed, anchor: element.contains(selection?.anchorNode ?? null), focus: element.contains(selection?.focusNode ?? null) };
@@ -3402,7 +3444,8 @@ test.describe("document history through ub open", () => {
     expect(await view.evaluate(element => (element as HTMLElement & { editor: Editor }).editor.getJSON())).toEqual(original);
   });
 
-  test("each Split side opens external links on Enter and keeps deleted links inert", { tag: "@webkit" }, async ({ browser, browserName }) => {
+  for (const layout of ["Split", "Inline"] as const) {
+  test(`${layout} opens external links by click, Ctrl, Cmd, touch and Enter and keeps deleted links inert`, { tag: "@webkit" }, async ({ browser, browserName }) => {
     const page = await openApp(browser, "/", { readySelector: ".ub-pane", contextOptions: {
       ...(browserName === "webkit" ? devices["iPad (gen 7) landscape"] : { viewport: { width: 1440, height: 900 } }), reducedMotion: "reduce",
     } });
@@ -3423,37 +3466,53 @@ test.describe("document history through ub open", () => {
       { id: "earlier", author: null, startedAt: 1_000, endedAt: 2_000 },
     ], linkedHistory(uuid, title, randomUUID(), deleted));
     await previous(page);
+    if (layout === "Inline") await comparisonView(page, "Inline");
     const drawer = await showHistoryList(page);
     await historyList(page).getByRole("switch", { name: "Collapse unchanged", exact: true }).uncheck();
     await closeHistoryList(page, drawer);
     const split = page.locator(".ub-revision-split");
-    await expect(split).toBeVisible();
+    if (layout === "Split") await expect(split).toBeVisible();
+    else await expect(split).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/${uuid}/rev/${revisionId("latest")}$`));
     const sourceAddress = page.url();
-    for (const side of [earlierSide(page), historicalEditor(page)]) {
-      await caretInComparisonLink(page, side, "the external page");
-      const [popup] = await Promise.all([
-        page.context().waitForEvent("page", { timeout: 5_000 }),
-        page.keyboard.press("Enter"),
-      ]);
-      try {
-        await expect(popup).toHaveURL("https://example.invalid/history-link");
-      } finally {
-        await popup.close();
-        await page.bringToFront();
+    const sides = layout === "Split" ? [earlierSide(page), historicalEditor(page)] : [historicalEditor(page)];
+    const inputs = browserName === "webkit" ? ["click", "Control", "Meta", "tap", "Enter"] as const
+      : ["click", "Control", "Meta", "Enter"] as const;
+    for (const side of sides) {
+      for (const input of inputs) {
+        // A fresh view makes every pointer activation a single click.
+        await page.reload();
+        const externalLink = side.locator('a.ub-link[href="https://example.invalid/history-link"]');
+        await expect(externalLink).toBeVisible();
+        if (input === "Enter") await caretInComparisonLink(page, side, "the external page");
+        const activate = () => input === "Enter" ? page.keyboard.press("Enter") : input === "tap" ? externalLink.tap()
+          : externalLink.click({ modifiers: input === "click" ? [] : [input] });
+        const [popup] = await Promise.all([
+          page.context().waitForEvent("page", { timeout: 5_000 }),
+          activate(),
+        ]);
+        try {
+          await expect(popup).toHaveURL("https://example.invalid/history-link");
+        } finally {
+          await popup.close();
+          await page.bringToFront();
+        }
       }
       const deletedLink = side.locator(`a.ub-doclink[data-doc-id="${deleted}"]`);
       await expect(deletedLink).toHaveAttribute("data-doc-link-state", "deleted");
       await expect(deletedLink).not.toHaveAttribute("href");
       await deletedLink.click();
       await expect(page).toHaveURL(sourceAddress);
-      await expect(split).toBeVisible();
+      if (layout === "Split") await expect(split).toBeVisible();
+      else await expect(split).toHaveCount(0);
       await caretInComparisonLink(page, side, "the deleted document");
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(sourceAddress);
-      await expect(split).toBeVisible();
+      if (layout === "Split") await expect(split).toBeVisible();
+      else await expect(split).toHaveCount(0);
     }
   });
+  }
 
   // https://github.com/uberblick-ai/uberblick-2/issues/2541 — toast teardown restores the editing host's focus.
   test.fixme("removing the toast reached by Tab keeps focus outside the Split list", async ({ browser }) => {

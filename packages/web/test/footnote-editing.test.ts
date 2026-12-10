@@ -73,7 +73,7 @@ describe("footnote editing boundaries", () => {
         expect(plugin.props.handleDOMEvents?.beforeinput?.call(plugin, editor.view, event)).toBe(false);
         expect(event.defaultPrevented).toBe(false);
       }
-      const coordinates = vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 6, inside: 0 });
+      const coordinates = vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 6, inside: 0, affinity: 1 });
       try {
         expect(plugin.props.handleDrop?.call(plugin, editor.view, new Event("drop") as DragEvent, slice, true)).toBe(false);
       } finally { coordinates.mockRestore(); }

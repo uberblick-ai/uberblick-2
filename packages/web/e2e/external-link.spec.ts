@@ -112,6 +112,8 @@ test("primary, Ctrl and Cmd clicks open isolated tabs while Shift-click extends 
   // In read-only prose, Shift extends an existing native range; a fresh pane
   // has no caret or range to extend. Select outside the anchor first.
   await archiveDoc(page);
+  await page.reload();
+  await expect(editor(page)).toHaveText(TEXT);
   const paragraph = page.locator(".ub-editor .ub-paragraph").first();
   const start = await textPoint(paragraph, 0);
   const end = await textPoint(paragraph, 5);
@@ -119,7 +121,7 @@ test("primary, Ctrl and Cmd clicks open isolated tabs while Shift-click extends 
   await page.mouse.down();
   await page.mouse.move(end.x, end.y, { steps: 12 });
   await page.mouse.up();
-  expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).not.toBe("");
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("befor");
   await link.click({ modifiers: ["Shift"] });
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() ?? "")).toMatch(/^before e/);
   await provePageArrival(page, { path: "browser context" });
@@ -134,11 +136,29 @@ async function textPoint(target: Locator, offset: number): Promise<{ x: number; 
     }
     const range = document.createRange();
     range.setStart(text, index);
-    range.setEnd(text, index + 1);
+    range.collapse(true);
     const box = range.getBoundingClientRect();
-    return { x: box.x + 1, y: box.y + box.height / 2 };
+    return { x: box.x, y: box.y + box.height / 2 };
   }, offset);
 }
+
+test("read-only live links open by click, Ctrl, Cmd, touch and Enter", { tag: "@webkit" }, async ({ page }, info) => {
+  await openDoc(page);
+  await archiveDoc(page);
+  const link = page.locator(".ub-editor a.ub-link");
+  const inputs = info.project.use.hasTouch === true
+    ? ["click", "Control", "Meta", "tap", "Enter"] as const
+    : ["click", "Control", "Meta", "Enter"] as const;
+  for (const input of inputs) {
+    await page.reload();
+    await expect(link).toBeVisible();
+    await expect(editor(page)).toHaveAttribute("contenteditable", "false");
+    if (input === "Enter") await link.focus();
+    await expectPopup(page, () => input === "Enter" ? page.keyboard.press("Enter") : input === "tap" ? link.tap()
+      : link.click({ modifiers: input === "click" ? [] : [input] }));
+    await expect(editor(page)).toHaveText(TEXT);
+  }
+});
 
 test("dragging a link selects text and the toolbar still edits its URL", { tag: "@webkit" }, async ({ page }) => {
   await openDoc(page);
