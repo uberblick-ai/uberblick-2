@@ -294,7 +294,7 @@ describe("directory archive hold", () => {
     }
   });
 
-  it("purges metadata snapshots when permanent deletion overtakes an unseen archive", () => {
+  it("keeps archive evidence content-free and cannot revive permanently deleted metadata", () => {
     const writer = make(1);
     const deleter = make(2);
     const hub = make(960);
@@ -305,6 +305,9 @@ describe("directory archive hold", () => {
       seed(writer, document, "memory");
       send(writer, deleter);
       archiveDocument(writer, sidebar, UUID);
+      const { docs: _metadata, ...evidence } = writer.toJSON();
+      expect(JSON.stringify(evidence)).not.toContain("Initial title");
+      expect(JSON.stringify(evidence)).not.toContain("Initial purpose");
       deleteDirectoryEntry(deleter, UUID);
       send(writer, hub);
       send(deleter, hub);
@@ -318,8 +321,7 @@ describe("directory archive hold", () => {
       for (const copy of [writer, deleter, hub, fresh]) {
         expect(getDirectoryEntry(copy, UUID)).toBeNull();
         expect(getDirectoryMap(copy).has(UUID)).toBe(false);
-        // All directory caches holding this document's title or description
-        // must be gone, including archive evidence introduced by this change.
+        // Permanent deletion keeps only content-free evidence in the directory.
         expect(JSON.stringify(copy.toJSON())).not.toContain("Initial title");
         expect(JSON.stringify(copy.toJSON())).not.toContain("Initial purpose");
       }

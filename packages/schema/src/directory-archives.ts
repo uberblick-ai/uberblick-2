@@ -4,7 +4,7 @@ const ARCHIVES = "directory-archives";
 const WRITERS = "directory-current-writers";
 const OBSERVED = "directory-observed-archives";
 
-interface Archive { uuid: string; entry: object }
+interface Archive { uuid: string }
 interface Observed { uuid: string; archives: string[] }
 
 const pending = new WeakMap<Y.Doc, Set<string>>();
@@ -39,12 +39,10 @@ function changedEntries(doc: Y.Doc, docs: Y.Map<unknown>): Set<string> {
 
 function itemKey(id: Y.ID): string { return `${id.client}:${id.clock}`; }
 
-function archives(doc: Y.Doc, uuid: string): Map<string, Archive> {
-  const held = new Map<string, Archive>();
+function archives(doc: Y.Doc, uuid: string): Set<string> {
+  const held = new Set<string>();
   for (const [key, value] of doc.getMap<unknown>(ARCHIVES)) {
-    const archive = object(value);
-    const entry = object(archive?.entry);
-    if (archive?.uuid === uuid && entry?.deleted === true) held.set(key, { uuid, entry });
+    if (object(value)?.uuid === uuid) held.add(key);
   }
   return held;
 }
@@ -84,7 +82,7 @@ function seenArchives(doc: Y.Doc, origin: Y.ID | null): string[] {
   return [];
 }
 
-function releaseObservedArchives(doc: Y.Doc, item: Y.Item | undefined, held: Map<string, Archive>): void {
+function releaseObservedArchives(doc: Y.Doc, item: Y.Item | undefined, held: Set<string>): void {
   const events = doc.getMap<Archive>(ARCHIVES);
   while (held.size > 0 && item !== undefined) {
     if (!currentWriter(doc, item.id)) {
@@ -117,8 +115,8 @@ export function writeDirectoryEntry(
     if (held.size === 0 && value?.deleted === true && previous !== undefined &&
       observed(doc, previous.id).length === 0) {
       const key = itemKey(previous.id);
-      events.set(key, { uuid, entry: value });
-      held.set(key, { uuid, entry: value });
+      events.set(key, { uuid });
+      held.add(key);
       remember(doc, previous.id, uuid, [key]);
     }
     markWriter(doc);
@@ -127,8 +125,8 @@ export function writeDirectoryEntry(
     if (item === undefined) return;
     if (action === "archive") {
       const key = itemKey(item.id);
-      events.set(key, { uuid, entry });
-      held.set(key, { uuid, entry });
+      events.set(key, { uuid });
+      held.add(key);
     }
     if (action === "restore") {
       for (const key of held.keys()) events.delete(key);
@@ -161,8 +159,7 @@ export function reconcileDirectoryArchives(doc: Y.Doc, docs: Y.Map<unknown>, del
           for (const key of held.keys()) events.delete(key);
           continue;
         }
-        const winner = [...held].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).at(-1);
-        if (winner !== undefined) writeDirectoryEntry(doc, docs, uuid, winner[1].entry);
+        writeDirectoryEntry(doc, docs, uuid, { title: "", tags: [], ...raw, deleted: true });
       } else if (held.size === 0 && raw?.deleted === true && tail !== undefined && observed(doc, tail.id).length > 0) {
         const { deleted: _deleted, ...live } = raw;
         writeDirectoryEntry(doc, docs, uuid, live, "restore");
@@ -171,7 +168,7 @@ export function reconcileDirectoryArchives(doc: Y.Doc, docs: Y.Map<unknown>, del
   });
 }
 
-/** Archive snapshots contain metadata and join permanent-deletion cleanup. */
+/** Permanent deletion also retires content-free archive evidence. */
 export function purgeDirectoryArchives(doc: Y.Doc, deleted: Set<string>): void {
   for (const name of [ARCHIVES, OBSERVED]) {
     const map = doc.getMap<unknown>(name);
