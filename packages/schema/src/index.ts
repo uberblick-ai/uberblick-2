@@ -234,6 +234,7 @@ export {
   deleteDecisionTopic,
   deleteDecisionRecord,
   enforceDeletedDirectoryEntries,
+  enforceDirectoryArchives,
   decisionDirectoryFields,
   decisionTopicArchived,
   directoryStubDiffers,
