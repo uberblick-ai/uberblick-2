@@ -13,6 +13,7 @@ import {
   repairDirectoryStub,
   restoreDirectoryEntry,
   setKind,
+  setMemoryRuntime,
   setStatus,
   setTitle,
   upsertDirectoryEntry,
@@ -291,6 +292,179 @@ describe("directory archive hold", () => {
       expectSettled(hub, [writer, peer, repairer, fresh]);
     } finally {
       for (const doc of [writer, peer, repairer, hub, fresh, document, sidebar]) doc.destroy();
+    }
+  });
+
+  it.each((["decision", "memory"] as const).flatMap(kind =>
+    (["current", "current-before-reconcile", "released", "released-same"] as const).map(replacement => ({ kind, replacement }))))(
+    "keeps a visible released archived $kind repair archived after a $replacement replacement",
+    ({ kind, replacement }) => {
+      const writer = make(1);
+      const peer = make(2);
+      const released = make(300);
+      const secondReleased = make(301);
+      const hub = make(400);
+      const fresh = make(500);
+      const document = make(501);
+      const sidebar = make(502);
+      try {
+        const targets = seed(writer, document, kind);
+        if (kind === "memory") {
+          setMemoryRuntime(document, "claude");
+          repairDirectoryStub(document, writer, UUID, clock);
+        }
+        send(writer, peer);
+        archiveDocument(writer, sidebar, UUID);
+        send(writer, hub);
+        send(hub, released);
+        send(hub, peer, true);
+        setTitle(document, "Late title");
+        // Released whole-entry repair preserves the tombstone but drops fields
+        // it does not know, such as a memory's runtime.
+        const { runtime: _runtime, ...raw } = getDirectoryMap(released).get(UUID) as Record<string, unknown>;
+        getDirectoryMap(released).set(UUID, { ...raw, title: "Late title" });
+        send(released, hub);
+        send(hub, writer, true);
+        send(hub, peer, replacement !== "current-before-reconcile");
+        expectArchived([writer, peer, released, hub], targets);
+
+        if (replacement === "current" || replacement === "current-before-reconcile") {
+          if (kind === "decision") setTitle(document, "Next title");
+          repairDirectoryStub(document, peer, UUID, clock);
+          send(peer, hub);
+        } else {
+          send(released, secondReleased);
+          const repairer = replacement === "released" ? secondReleased : released;
+          getDirectoryMap(repairer).set(UUID, { ...raw, title: "Next title" });
+          send(repairer, hub);
+        }
+        // A new copy can load before the earlier observers publish their evidence.
+        send(hub, fresh, true);
+        settle(hub, [writer, peer, fresh]);
+        send(hub, released);
+        send(hub, secondReleased);
+        settle(hub, [writer, peer, fresh]);
+        expectArchived([writer, peer, released, secondReleased, hub, fresh], targets);
+        expectSettled(hub, [writer, peer, fresh]);
+
+        // A later released Restore still follows the repaired entry's ancestry.
+        const { deleted: _deleted, ...live } = getDirectoryMap(released).get(UUID) as Record<string, unknown>;
+        getDirectoryMap(released).set(UUID, live);
+        send(released, hub);
+        settle(hub, [writer, peer, fresh]);
+        for (const copy of [writer, peer, hub, fresh]) {
+          expect(isDirectoryEntryArchived(copy, UUID)).toBe(false);
+        }
+        expectSettled(hub, [writer, peer, fresh]);
+      } finally {
+        for (const doc of [writer, peer, released, secondReleased, hub, fresh, document, sidebar]) doc.destroy();
+      }
+    },
+  );
+
+  it("keeps a released rearchive after the earlier held archive was restored", () => {
+    const writer = make(1);
+    const released = make(300);
+    const hub = make(400);
+    const fresh = make(500);
+    const document = make(501);
+    const sidebar = make(502);
+    try {
+      seed(writer, document, "regular");
+      archiveDocument(writer, sidebar, UUID);
+      send(writer, hub);
+      send(hub, released);
+      const { deleted: _deleted, ...live } = getDirectoryMap(released).get(UUID) as Record<string, unknown>;
+      getDirectoryMap(released).set(UUID, live);
+      send(released, hub);
+      send(hub, writer, true);
+      expect(isDirectoryEntryArchived(writer, UUID)).toBe(false);
+      send(writer, hub);
+      getDirectoryMap(released).set(UUID, { ...live, deleted: true });
+      send(released, hub);
+      settle(hub, [writer]);
+      send(hub, fresh, true);
+      expectArchived([writer, released, hub, fresh], [UUID]);
+      expectSettled(hub, [writer, fresh]);
+    } finally {
+      for (const doc of [writer, released, hub, fresh, document, sidebar]) doc.destroy();
+    }
+  });
+
+  it("a released Restore after a visible repair cancels only its causal archive, including after GC merging", () => {
+    const writer = make(1);
+    const peer = make(529468268);
+    const released = make(300);
+    const hub = make(400);
+    const fresh = make(500);
+    const document = make(501);
+    const sidebar = make(502);
+    const restorer = make(503);
+    try {
+      seed(writer, document, "memory");
+      send(writer, peer);
+      archiveDocument(writer, sidebar, UUID);
+      send(writer, hub);
+      send(hub, released);
+      archiveDocument(peer, sidebar, UUID);
+      send(peer, restorer);
+      const raw = getDirectoryMap(released).get(UUID) as Record<string, unknown>;
+      getDirectoryMap(released).set(UUID, { ...raw, title: "Released repaired title" });
+      send(released, hub);
+      send(hub, writer, true);
+      send(writer, hub);
+      send(peer, hub);
+      const { deleted: _deleted, ...live } = getDirectoryMap(released).get(UUID) as Record<string, unknown>;
+      getDirectoryMap(released).set(UUID, live);
+      send(released, hub);
+      settle(hub, [writer, peer]);
+      send(hub, fresh, true);
+      expectArchived([writer, peer, hub, fresh], [UUID]);
+      // This copy saw only the other archive. Its Restore can make the entry
+      // live only if the released Restore already canceled the first archive.
+      restoreDirectoryEntry(restorer, UUID);
+      send(restorer, hub);
+      settle(hub, [writer, peer, fresh]);
+      for (const copy of [writer, peer, hub, fresh]) {
+        expect(isDirectoryEntryArchived(copy, UUID)).toBe(false);
+      }
+      expectSettled(hub, [writer, peer, fresh]);
+    } finally {
+      for (const doc of [writer, peer, released, hub, fresh, document, sidebar, restorer]) doc.destroy();
+    }
+  });
+
+  it("a released Restore finds an adopted archive inside a merged erased history", () => {
+    const peer = make(529468268);
+    const released = make(300);
+    const hub = make(400);
+    const fresh = make(500);
+    const document = make(501);
+    try {
+      seed(peer, document, "memory");
+      send(peer, released);
+      const live = getDirectoryMap(released).get(UUID) as Record<string, unknown>;
+      getDirectoryMap(released).set(UUID, { ...live, deleted: true });
+      getDirectoryMap(released).set(UUID, { ...live, deleted: true, title: "First released repair" });
+      send(released, hub);
+      send(hub, peer, true);
+      upsertDirectoryEntry(peer, { uuid: UUID, title: "Current cached repair" });
+      send(peer, hub);
+      getDirectoryMap(released).set(UUID, { ...live, deleted: true, title: "Second released repair" });
+      getDirectoryMap(released).set(UUID, live);
+      // The hub erases and merges all four released writes. The archive
+      // adopted by the current repair sits inside that merged causal chain.
+      send(released, hub);
+      expectArchived([hub], [UUID]);
+      settle(hub, [peer]);
+      send(hub, released);
+      send(hub, fresh, true);
+      for (const copy of [peer, released, hub, fresh]) {
+        expect(isDirectoryEntryArchived(copy, UUID)).toBe(false);
+      }
+      expectSettled(hub, [peer, fresh]);
+    } finally {
+      for (const doc of [peer, released, hub, fresh, document]) doc.destroy();
     }
   });
 

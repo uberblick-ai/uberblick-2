@@ -59,6 +59,7 @@ function currentWriter(doc: Y.Doc, id: Y.ID): boolean {
 
 /** Record the writer before its first entry, so provenance survives hub GC. */
 function markWriter(doc: Y.Doc): void {
+  // known limit: writer provenance retains one key per writing session; revisit when directory growth warrants compacting provenance.
   const writers = doc.getMap<number>(WRITERS);
   const client = String(doc.clientID);
   if (!writers.has(client)) writers.set(client, Y.getState(doc.store, doc.clientID));
@@ -72,24 +73,50 @@ function remember(doc: Y.Doc, id: Y.ID, uuid: string, held: string[]): void {
 function seenArchives(doc: Y.Doc, origin: Y.ID | null): string[] {
   let next = origin;
   while (next !== null) {
-    // An archive item can be inside a merged ContentDeleted struct. Look up
-    // its exact ID before consulting the struct's surviving first origin.
+    // Merged erased writes retain only their first origin. Later clocks can
+    // still have archive evidence of their own inside that causal chain.
     const held = observed(doc, next);
     if (held.length > 0 || currentWriter(doc, next)) return held;
     const item = Y.getItem(doc.store, next);
+    for (let clock = next.clock - 1; clock >= item.id.clock; clock -= 1) {
+      const id = Y.createID(next.client, clock);
+      const inherited = observed(doc, id);
+      if (inherited.length > 0 || currentWriter(doc, id)) return inherited;
+    }
     next = item.origin;
   }
   return [];
 }
 
+/** Preserve the causal chain of a visible released tombstone before GC erases its values. */
+function rememberReleasedArchive(doc: Y.Doc, item: Y.Item | undefined, uuid: string): void {
+  if (item !== undefined && !currentWriter(doc, item.id) &&
+    object(item.content.getContent().at(-1))?.deleted === true && observed(doc, item.id).length === 0) {
+    const events = doc.getMap<Archive>(ARCHIVES);
+    const held = seenArchives(doc, item.origin).filter(key => events.has(key));
+    if (held.length === 0) return;
+    let next: Y.ID | null = item.id;
+    while (next !== null && !currentWriter(doc, next) && observed(doc, next).length === 0) {
+      remember(doc, next, uuid, held);
+      const ancestor = Y.getItem(doc.store, next);
+      if (observed(doc, ancestor.id).length === 0) remember(doc, ancestor.id, uuid, held);
+      next = ancestor.origin;
+    }
+  }
+}
+
 function releaseObservedArchives(doc: Y.Doc, item: Y.Item | undefined, held: Set<string>): void {
   const events = doc.getMap<Archive>(ARCHIVES);
   while (held.size > 0 && item !== undefined) {
-    if (!currentWriter(doc, item.id)) {
-      const value = object(item.content.getContent()[0]);
+    // Consecutive erased writes can merge; the final clock may be a Restore
+    // even when an earlier clock was observed archived.
+    const last = Y.createID(item.id.client, item.id.clock + item.length - 1);
+    if (!currentWriter(doc, last) && observed(doc, last).length === 0) {
+      const value = object(item.content.getContent().at(-1));
       // known limit: an erased released repair of an archived topic or memory counts as Restore; revisit when all copies preserve archive provenance.
       if (value === undefined || value.deleted !== true) {
-        for (const key of seenArchives(doc, item.origin)) {
+        const origin = item.length === 1 ? item.origin : Y.createID(last.client, last.clock - 1);
+        for (const key of seenArchives(doc, origin)) {
           events.delete(key);
           held.delete(key);
         }
@@ -110,6 +137,7 @@ export function writeDirectoryEntry(
     const held = archives(doc, uuid);
     const previous = docs._map.get(uuid);
     const value = object(docs.get(uuid));
+    rememberReleasedArchive(doc, previous, uuid);
     // Once a current writer acts on an observed released archive, give that
     // archive the same causal evidence as a current archive.
     if (held.size === 0 && value?.deleted === true && previous !== undefined &&
@@ -150,6 +178,7 @@ export function reconcileDirectoryArchives(doc: Y.Doc, docs: Y.Map<unknown>, del
     for (const uuid of uuids) {
       if (deleted.has(uuid)) continue;
       const held = archives(doc, uuid);
+      rememberReleasedArchive(doc, docs._map.get(uuid), uuid);
       releaseObservedArchives(doc, docs._map.get(uuid), held);
       const tail = docs._map.get(uuid);
       const raw = object(docs.get(uuid));
