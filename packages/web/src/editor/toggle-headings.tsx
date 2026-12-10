@@ -175,13 +175,18 @@ export const ToggleHeadings = Extension.create({
       },
       props: {
         handleKeyDown: (view, event) => {
-          if ((event.key === "Delete" || event.key === "Backspace") && !event.isComposing) syncTextSelection(view);
           if (event.key === "Delete" && !event.altKey && !event.ctrlKey && !event.metaKey &&
             !event.shiftKey && !event.isComposing && deleteLeadingMarker(view)) return true;
           return (event.key === "Backspace" || event.key === "Delete") &&
             deletesFoldedNeighbor(view.state, event.key === "Delete");
         },
         handleDOMEvents: {
+          keydown: (view, event) => {
+            // Read native Home before ProseMirror's keydown flush can treat its
+            // position before the widget as a focus reset.
+            if ((event.key === "Delete" || event.key === "Backspace") && !event.isComposing) syncTextSelection(view);
+            return false;
+          },
           beforeinput: (view, event) => {
             const input = event as InputEvent;
             if ((input.inputType === "deleteContentBackward" || input.inputType === "deleteContentForward") &&

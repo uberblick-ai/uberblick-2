@@ -35,6 +35,7 @@ import { randomUUID } from "node:crypto";
 import { devices, expect, test } from "@playwright/test";
 import { createDoc, editor, setupHarness } from "./app-helpers.js";
 import type { Browser, BrowserContextOptions, Locator, Page, TestInfo } from "@playwright/test";
+import type { Editor } from "@tiptap/core";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { importRootSecret, MAX_TOKEN_LIFETIME_SECONDS, mintToken } from "@uberblick/schema/token";
 import { wrapToken } from "@uberblick/schema/protocol";
@@ -67,7 +68,7 @@ import {
   upsertDirectoryEntry,
 } from "@uberblick/schema";
 import * as Y from "yjs";
-import { placeCaret } from "./harness.js";
+import { placeCaret, placeCaretIn } from "./harness.js";
 import { renderedText, strokeSeparation } from "./contrast-helpers.js";
 import { alphaOf, composite, contrast, legacySrgb, lightnessLimit, oklab, pageGrounds, separation } from "../test/colour.js";
 import { cardHighlightFloor } from "../test/contrast-contract.js";
@@ -1463,15 +1464,18 @@ test(`the document collaborator cluster stays compact and jumps once without mov
     // pane settle before resetting it for the independent presence checks.
     await waitForPaneScrollToSettle();
 
-    await page.evaluate(() => {
-      const first = document.querySelector(".ub-editor .ProseMirror > *")?.firstChild;
-      if (first === undefined || first === null) throw new Error("no first block text");
+    await placeCaretIn(firstBlock, { edge: "start" });
+    for (let offset = 0; offset < "start".length; offset += 1) await page.keyboard.press("Shift+ArrowRight");
+    await expect.poll(() => editor(page).evaluate(element => {
+      const root = element as HTMLElement & { editor: Editor };
       const selection = window.getSelection();
-      const range = document.createRange();
-      range.setStart(first, 0);
-      range.setEnd(first, 5);
-      selection?.removeAllRanges();
-      selection?.addRange(range);
+      const view = root.editor.view;
+      return selection !== null && selection.anchorNode !== null && selection.focusNode !== null &&
+        root.contains(selection.anchorNode) && root.contains(selection.focusNode) && selection.toString() === "start" &&
+        view.state.selection.anchor === view.posAtDOM(selection.anchorNode, selection.anchorOffset) &&
+        view.state.selection.head === view.posAtDOM(selection.focusNode, selection.focusOffset);
+    }), { message: "The reader's native range has reached the editor before jumping to a collaborator" }).toBe(true);
+    await page.evaluate(() => {
       const original = Element.prototype.scrollIntoView;
       (window as unknown as { peerScrollCalls: number }).peerScrollCalls = 0;
       Element.prototype.scrollIntoView = function scrollIntoView(options) {

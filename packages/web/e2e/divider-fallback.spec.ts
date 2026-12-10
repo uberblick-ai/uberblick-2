@@ -218,7 +218,23 @@ for (const arrivesWhileBound of [false, true]) {
           });
           await before.click();
           await selectAcrossPlaceholder(browserPage);
-          await before.dragTo(after, { sourcePosition: { x: 12, y: 10 }, targetPosition: { x: 12, y: 10 } });
+          const source = await before.evaluate(element => {
+            const text = element.firstChild;
+            if (text === null) throw new Error("Missing selected text");
+            const range = document.createRange();
+            range.setStart(text, 1);
+            range.setEnd(text, 2);
+            const box = range.getBoundingClientRect();
+            return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+          });
+          const destination = await after.boundingBox();
+          if (destination === null) throw new Error("Missing drag destination");
+          await browserPage.mouse.move(source.x, source.y);
+          await browserPage.mouse.down();
+          // Cross the browser's native drag threshold before moving to the drop target.
+          await browserPage.mouse.move(source.x + 6, source.y, { steps: 6 });
+          await browserPage.mouse.move(destination.x + 12, destination.y + 10, { steps: 12 });
+          await browserPage.mouse.up();
           await expect(editor(browserPage)).toHaveAttribute("data-opaque-drag", /Context stays intact/);
           expect(await editor(browserPage).getAttribute("data-opaque-drag"))
             .not.toMatch(/newer version|Written by an older client|data-unsupported-block/);
@@ -324,11 +340,12 @@ test("horizontal caret movement skips consecutive opaque blocks while other arro
             const root = element as HTMLElement & { editor: Editor; arrowPrevented?: boolean; restoreArrowHandler?: () => void };
             const mounted = root.editor;
             const protection = mounted.state.plugins.find(plugin => plugin.props.transformCopied !== undefined &&
-              plugin.props.transformPasted !== undefined && plugin.props.handleKeyDown !== undefined);
+              plugin.props.transformPasted !== undefined && plugin.props.handleDOMEvents?.keydown !== undefined);
             if (protection === undefined) throw new Error("Missing unsupported-block keyboard protection");
-            const original = protection.props.handleKeyDown;
-            if (original === undefined) throw new Error("Missing unsupported-block key handler");
-            if (!handlerEnabled) protection.props.handleKeyDown = () => false;
+            const handlers = protection.props.handleDOMEvents;
+            const original = handlers?.keydown;
+            if (handlers === undefined || original === undefined) throw new Error("Missing unsupported-block key handler");
+            if (!handlerEnabled) handlers.keydown = () => false;
             mounted.commands.setTextSelection(mounted.state.doc.child(0).nodeSize - 1);
             mounted.view.focus();
             delete root.arrowPrevented;
@@ -339,7 +356,7 @@ test("horizontal caret movement skips consecutive opaque blocks while other arro
             };
             root.addEventListener("keydown", observe);
             root.restoreArrowHandler = () => {
-              protection.props.handleKeyDown = original;
+              handlers.keydown = original;
               root.removeEventListener("keydown", observe);
             };
           }, enabled);

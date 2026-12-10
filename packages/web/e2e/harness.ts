@@ -38,6 +38,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from "@playwright/test";
+import type { Editor } from "@tiptap/core";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { silentLogger } from "@uberblick/hub";
 import { createTeamHub as createHub } from "@uberblick/hub/team";
@@ -58,6 +59,7 @@ import * as Y from "yjs";
 import { LOCAL_SESSION_KEY } from "../src/collab/local-session.js";
 import { buildAppBundle, sharedAppBundle } from "./bundle.js";
 import { activateControl } from "./input-helpers.js";
+import { setNativeSelection } from "./native-selection.js";
 import { McpAgent } from "./mcp-agent.js";
 
 /**
@@ -412,8 +414,10 @@ async function settleEditorFocus(target: Locator): Promise<void> {
 async function positionCaret(target: Locator, edge: "start" | "end", explicit = false): Promise<void> {
   const page = target.page();
   if (explicit || page.context().browser()?.browserType().name() === "webkit") {
-    await target.evaluate((element, at) => {
+    await setNativeSelection(target, () => target.evaluate((element, at) => {
       const owner = element.ownerDocument;
+      const root = element.closest(".ProseMirror") as (HTMLElement & { editor: Editor }) | null;
+      if (root === null) throw new Error("e2e: caret target has no editor");
       const range = owner.createRange();
       // A td/th child boundary can normalize into the next cell. Keep the
       // native range inside its paragraph, as a person's caret would be.
@@ -422,14 +426,15 @@ async function positionCaret(target: Locator, edge: "start" | "end", explicit = 
         : element;
       range.selectNodeContents(block);
       range.collapse(at === "start");
+      const position = root.editor.view.posAtDOM(range.startContainer, range.startOffset);
       const selection = owner.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
-    }, edge);
-    // A non-moving native key flushes this selection into ProseMirror before
-    // the test sends its actual input. End can move a triple-click selection
-    // into the following paragraph/cell instead of placing this target's caret.
-    await page.keyboard.press("Shift");
+      // Import scripted setup through the selection listener, before the next
+      // key's DOM flush can reconcile it as part of that key's own handling.
+      owner.dispatchEvent(new Event("selectionchange"));
+      return { anchor: position, head: position };
+    }, edge));
   } else await page.keyboard.press(edge === "start" ? keys.lineStart : keys.lineEnd);
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 }

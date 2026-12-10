@@ -3,7 +3,7 @@ import type { Browser, Locator, Page } from "@playwright/test";
 import type { Editor } from "@tiptap/core";
 import type { BlockInput } from "@uberblick/schema";
 import { activateControl, docTitle, editor, setupHarness } from "./app-helpers.js";
-import { keys, placeCaretIn } from "./harness.js";
+import { caretAtEdge, keys, placeCaretIn } from "./harness.js";
 import { legacyDecisionPeer } from "./legacy-decision-peer.js";
 import { McpAgent } from "./mcp-agent.js";
 import type { McpSession } from "./mcp-agent.js";
@@ -265,23 +265,24 @@ test("expanded sections and their caret survive remote edits and actual undo and
   await expect.poll(() => caret(page)).toEqual({ id: created.blocks[2]?.id, offset: "Details more".length, empty: true });
 });
 
-test("typing and removing the marker keeps a heading editable and navigation outside folded blocks", async ({ browser }) => {
+test("typing and removing the marker keeps a heading editable and navigation outside folded blocks", { tag: "@webkit" }, async ({ browser }, info) => {
   const session = writer();
+  const touch = info.project.use.hasTouch === true;
   const created = await create(session, [
     { type: "heading", level: 2, text: "Edit marker" },
     { type: "paragraph", text: "Folded text" },
     { type: "heading", level: 2, text: "After section" },
   ]);
-  const page = await open(browser, created.uuid);
+  const page = await open(browser, created.uuid, touch);
   const heading = block(page, created, 0);
-  await placeCaretIn(heading, { edge: "start" });
+  await placeCaretIn(heading, { edge: "start", touch });
   await page.keyboard.type("> ");
   await expect(control(page, "Edit marker")).toBeVisible();
   await expect(heading).toContainText("> Edit marker");
   await expect(heading.locator(".ub-toggle-heading-marker")).toHaveCount(0);
   await expect(block(page, created, 1)).toBeHidden();
   await expect(heading).toHaveJSProperty("tagName", "H2");
-  await placeCaretIn(heading);
+  await placeCaretIn(heading, { touch });
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => caret(page)).toEqual({ id: created.blocks[2]?.id, offset: 0, empty: true });
   await page.keyboard.press("ArrowLeft");
@@ -297,7 +298,7 @@ test("typing and removing the marker keeps a heading editable and navigation out
   await expect(block(page, created, 1)).toBeHidden();
 
   await control(page, "Edit marker").click();
-  await placeCaretIn(block(page, created, 1));
+  await placeCaretIn(block(page, created, 1), { touch });
   await page.keyboard.press(`Shift+${keys.lineStart}`);
   await expect(page.locator('[data-slot="selection-composer"]')).toBeVisible();
   await page.keyboard.press("Escape");
@@ -305,7 +306,7 @@ test("typing and removing the marker keeps a heading editable and navigation out
   await control(page, "Edit marker", true).click();
   await expect(block(page, created, 1)).toBeHidden();
   await expect.poll(() => caret(page)).toEqual({ id: created.blocks[0]?.id, offset: "> Edit marker".length, empty: true });
-  await placeCaretIn(heading);
+  await placeCaretIn(heading, { touch });
   await page.keyboard.press(keys.lineStart);
   await page.keyboard.press("Delete");
   await expectMcp(() => session.call<StoredDoc>("get_doc", { uuid: created.uuid }), document => {
@@ -318,6 +319,46 @@ test("typing and removing the marker keeps a heading editable and navigation out
   await expect.poll(async () => (await session.call<StoredDoc>("get_doc", { uuid: created.uuid })).blocks[0]?.text)
     .toBe("Edit marker");
 });
+
+for (const path of ["keydown", "beforeinput"] as const) {
+  test(`native Home before selectionchange deletes the toggle marker through ${path}`, { tag: "@webkit" }, async ({ browser }, info) => {
+    const session = writer();
+    const touch = info.project.use.hasTouch === true;
+    const created = await create(session, [
+      { type: "heading", level: 2, text: "> Help" },
+      { type: "paragraph", text: "Details" },
+    ]);
+    const page = await open(browser, created.uuid, touch);
+    const heading = block(page, created, 0);
+    await placeCaretIn(heading, { touch });
+    // Keep the focus-reset window open without delaying native input or timers.
+    await page.clock.setFixedTime(new Date());
+    await heading.evaluate((element, inputPath) => {
+      document.addEventListener("selectionchange", event => event.stopImmediatePropagation(), true);
+      if (inputPath === "beforeinput") {
+        // Let the browser produce its deletion beforeinput without the editor's
+        // keydown deletion guard handling that same physical Delete first.
+        document.addEventListener("keydown", event => {
+          if (event.key === "Delete") event.stopPropagation();
+        }, true);
+      }
+      const root = element.closest<HTMLElement>(".ProseMirror");
+      root?.blur();
+      root?.focus();
+    }, path);
+    await page.keyboard.press(keys.lineStart);
+    await expect.poll(() => heading.evaluate(caretAtEdge, "start" as const)).toBe(true);
+    expect(await caret(page)).toEqual({ id: created.blocks[0]?.id, offset: "> Help".length, empty: true });
+
+    await page.keyboard.press("Delete");
+
+    await expectMcp(() => session.call<StoredDoc>("get_doc", { uuid: created.uuid }), document => {
+      expect(document.blocks[0]?.text).toBe(" Help");
+    });
+    await expect(block(page, created, 1)).toBeVisible();
+    await expect.poll(() => caret(page)).toEqual({ id: created.blocks[0]?.id, offset: 0, empty: true });
+  });
+}
 
 for (const key of ["Delete", "Backspace"]) {
   test(`${key} after clicking chart chrome leaves source and neighboring prose unchanged`, async ({ browser }) => {

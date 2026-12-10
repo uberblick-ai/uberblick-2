@@ -85,6 +85,7 @@ function stepPastUnsupported(view: EditorView, event: KeyboardEvent): boolean {
   if (!(next instanceof TextSelection)) return false;
   // Commit the move before focus reconciliation can restore the old selection.
   view.dispatch(view.state.tr.setSelection(next).scrollIntoView());
+  event.preventDefault();
   return true;
 }
 
@@ -114,7 +115,8 @@ export const UnsupportedBlockProtection = Extension.create({
         return valid && expected.size === 0;
       },
       props: {
-        handleKeyDown: stepPastUnsupported,
+        // Read the native caret before the framework's pre-key selection flush.
+        handleDOMEvents: { keydown: stepPastUnsupported },
         transformCopied: withoutUnsupportedBlocks,
         transformPasted: withoutUnsupportedBlocks,
       },

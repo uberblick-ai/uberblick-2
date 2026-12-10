@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Editor } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
-import { AllSelection, NodeSelection } from "@tiptap/pm/state";
+import { AllSelection, NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { absolutePositionToRelativePosition, getRelativeSelection, redo, relativePositionToAbsolutePosition, undo, ySyncPluginKey, yUndoPluginKey } from "y-prosemirror";
 import * as Y from "yjs";
 import { appendBlock, cardPartElement, getBlocks, getBlocksFragment, initDoc } from "@uberblick/schema";
@@ -87,6 +87,38 @@ function stopCapturing(editor: Editor): void {
 }
 
 describe("opaque unsupported blocks in the bound editor", () => {
+  it.each([true, false])("steps past consecutive opaque blocks before native caret reconciliation (forward %s)", (forward) => {
+    const ydoc = documentWithContext();
+    const blocks = [opaqueBlock(), opaqueBlock()];
+    getBlocksFragment(ydoc).insert(1, blocks);
+    const intact = blocks.map(block => protect(ydoc, block));
+    const editor = mount(ydoc);
+    const before = editor.state.doc.child(0);
+    const afterStart = before.nodeSize + editor.state.doc.child(1).nodeSize + editor.state.doc.child(2).nodeSize + 1;
+    const nativePosition = forward ? before.nodeSize - 1 : afterStart;
+    const destination = forward ? afterStart : before.nodeSize - 1;
+    editor.commands.setTextSelection(forward ? 1 : editor.state.doc.content.size - 1);
+    editor.view.focus();
+    // This unit fixture supplies visibility only; browser coverage owns painted edges.
+    for (const placeholder of editor.view.dom.querySelectorAll<HTMLElement>(".ub-unsupported-block")) {
+      placeholder.getClientRects = () => [new DOMRect()] as unknown as DOMRectList;
+    }
+    const caret = editor.view.domAtPos(nativePosition);
+    document.getSelection()!.collapse(caret.node, caret.offset);
+    expect(editor.state.selection.head).not.toBe(nativePosition);
+
+    const event = new KeyboardEvent("keydown", {
+      key: forward ? "ArrowRight" : "ArrowLeft", keyCode: forward ? 39 : 37,
+      bubbles: true, cancelable: true,
+    });
+    editor.view.dom.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(editor.state.selection).toBeInstanceOf(TextSelection);
+    expect(editor.state.selection.head).toBe(destination);
+    for (const verify of intact) verify();
+  });
+
   it("uses a placeholder for a nested hook and keeps stray root hooks in the page fallback", () => {
     const nested = documentWithContext();
     const block = getBlocksFragment(nested).get(0) as Y.XmlElement;
