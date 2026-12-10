@@ -134,6 +134,9 @@ agents:
       - 'mcp_servers.uberblick.default_tools_approval_mode="approve"'
       - -c
       - 'mcp_servers.uberblick.enabled_tools=["list_tags", "get_doc", "render_block", "list_revisions", "get_revision", "get_data", "list_docs", "get_memories", "search", "backlinks", "find_decisions", "export_markdown", "sync_status", "get_sidebar", "get_help", "save_memory", "archive_memory"]'
+      # Agent memory lives in the corpus (AGENTS.md, Shared memory); loop runs skip .codex/config.toml.
+      - -c
+      - features.memories=false
 
   implementer:
     health-check: *corpus-health
@@ -157,6 +160,9 @@ agents:
       - 'mcp_servers.uberblick.args=["exec", "--", "ub", "mcp", "serve"]'
       - -c
       - 'mcp_servers.uberblick.default_tools_approval_mode="approve"'
+      # Agent memory lives in the corpus (AGENTS.md, Shared memory); loop runs skip .codex/config.toml.
+      - -c
+      - features.memories=false
 
   pr-reviewer:
     health-check: *corpus-health

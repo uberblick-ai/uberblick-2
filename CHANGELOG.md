@@ -5,6 +5,22 @@ first. The first paragraph of each release is its summary; uberblick.ai shows
 the five newest. Upgrade steps appear only when a release needs more than
 updating the client and the hub.
 
+## v0.4.20 — 2026-12-10
+
+Agent memories you can trace: tools that write memories and nothing else, scope by runtime, operating system and session, the source and last confirmation of each memory, and a review state people set. Archives also hold against concurrent edits from other copies.
+
+### Added
+
+- `save_memory` and `archive_memory` save and archive memories and nothing else, so a role can be allowed to keep memories without being able to change other pages. A retried call with the same operation id returns its first result instead of writing again, and saving points out similar existing memories (#2753).
+- Memories can be scoped to a `runtime`, an `os` and a `session` as well as an agent and a repository, and `get_memories` filters by them (#2757).
+- Each memory records who last changed it, as the issue, pull request or run the caller names, and when an agent last confirmed that it still holds. Archiving a memory records its source too (#2758).
+- People can mark a memory reviewed in the web app and see what changed since. A memory is New, Reviewed, Changed since review, or Due again 90 days after its review. The Memories tab can list the memories awaiting review, and agents read each memory's state through MCP but cannot set it (#2764).
+
+### Fixed
+
+- An archived document stays archived when another copy renames, retags, redescribes or repairs it at the same time without having seen the archive. Archives made by clients older than this release keep their previous behaviour (#2771).
+- Two `ub workspace create` runs at the same time both succeed, instead of one giving up on the configuration lock. Removing or uninstalling during a create refuses and names the create (#2768).
+
 ## v0.4.19 — 2026-11-27
 
 Agent memories get their own kind, a Memories tab and a `get_memories` index, and pages gain footnotes, data values inside sentences and more chart and table views.

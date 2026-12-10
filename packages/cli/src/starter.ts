@@ -37,7 +37,7 @@ function pinnedUuids(starters: SeedDoc[]): string[] {
   });
 }
 
-/** Seed offline under the shared writer and seed locks before publishing a binding. */
+/** Seed a fresh offline workspace under its creation role before publishing a binding. */
 export async function seedStarterDocs(
   env: NodeJS.ProcessEnv,
   config = resolveMcpConfig(env),

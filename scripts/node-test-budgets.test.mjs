@@ -53,30 +53,36 @@ process.exitCode = result.success ? 0 : 1;
 		report: reportFails ? undefined : JSON.parse(readFileSync(reportPath, "utf8")) };
 }
 
-test("node:test budgets include each hook and context cleanup across complete attempts", (context) => {
-	const result = fixture(context, `
+test("node:test budgets include each hook and context cleanup for passing and failing tests named <root>", (context) => {
+	for (const fails of [false, true]) {
+		const result = fixture(context, `
 beforeEach(async () => { await delay(0); advance(20_000); });
 afterEach(async () => { await delay(0); advance(20_000); });
-test("complete attempt", async (t) => {
+test("<root>", async (t) => {
   t.after(async () => { await delay(0); advance(20_000); });
   await delay(0);
   advance(20_000);
+  ${fails ? 'throw new Error("body failed");' : ""}
 });
 `);
-	assert.equal(result.status, 1, result.output);
-	assert.match(result.output, /complete attempt.*[\d.]+\s*ms.*60000\s*ms/i);
-	assert.match(result.output, /purpose|maintainer|exception/i);
-	const [attempt] = result.report.tests;
-	assert.ok(attempt.durationMs >= 80_000, JSON.stringify(attempt));
-	assert.equal(attempt.budgetMs, 60_000);
-	assert.equal(attempt.status, "failed");
+		assert.equal(result.status, 1, result.output);
+		assert.match(result.output, /<root>.*[\d.]+\s*ms.*60000\s*ms/i);
+		assert.match(result.output, /purpose|maintainer|exception/i);
+		if (fails) assert.match(result.output, /body failed/);
+		assert.equal(result.report.tests.length, 1);
+		const [attempt] = result.report.tests;
+		assert.equal(attempt.name, "<root>");
+		assert.ok(attempt.durationMs >= 80_000, JSON.stringify(attempt));
+		assert.equal(attempt.budgetMs, 60_000);
+		assert.equal(attempt.status, "failed");
+	}
 });
 
 test("node:test reports shared hooks once per file with a relative glob from another cwd", (context) => {
 	const result = fixture(context, `
 before(() => { advance(100_000); });
 after(() => { advance(100_000); });
-test("small root test", () => { advance(10_000); });
+test("<root>", () => { advance(10_000); });
 describe("nested", () => {
   before(() => { advance(100_000); });
   after(() => { advance(100_000); });
@@ -88,7 +94,7 @@ describe("nested", () => {
 });
 `, { relativeGlob: true });
 	assert.equal(result.status, 0, result.output);
-	assert.deepEqual(result.report.tests.map((attempt) => attempt.name), ["small root test", "nested > small test"]);
+	assert.deepEqual(result.report.tests.map((attempt) => attempt.name), ["<root>", "nested > small test"]);
 	for (const attempt of result.report.tests) {
 		assert.ok(attempt.durationMs >= 10_000, JSON.stringify(attempt));
 		assert.ok(attempt.durationMs < 60_000, JSON.stringify(attempt));
@@ -108,18 +114,24 @@ describe("nested", () => {
 });
 
 test("node:test retains failed attempts including a failing beforeEach and afterEach cleanup", (context) => {
-	const result = fixture(context, `
+	for (const hookMs of [15_000, 35_000]) {
+		const result = fixture(context, `
 before(() => { advance(100_000); });
-beforeEach(() => { advance(15_000); throw new Error("setup failed"); });
-afterEach(() => { advance(15_000); });
-test("setup failure", () => {});
+beforeEach(() => { advance(${hookMs}); throw new Error("setup failed"); });
+afterEach(() => { advance(${hookMs}); });
+test("<root>", () => { throw new Error("must not run"); });
 `);
-	assert.equal(result.status, 1, result.output);
-	assert.match(result.output, /setup failed/);
-	assert.equal(result.report.tests[0].status, "failed");
-	assert.ok(result.report.tests[0].durationMs >= 30_000);
-	assert.ok(result.report.tests[0].durationMs < 60_000, JSON.stringify(result.report.tests));
-	assert.ok(result.report.files[0].sharedSetupMs >= 100_000);
+		assert.equal(result.status, 1, result.output);
+		assert.match(result.output, /setup failed/);
+		assert.doesNotMatch(result.output, /must not run/);
+		assert.equal(result.report.tests.length, 1);
+		const [attempt] = result.report.tests;
+		assert.equal(attempt.status, "failed");
+		assert.ok(attempt.durationMs >= 2 * hookMs, JSON.stringify(attempt));
+		if (hookMs < 30_000) assert.ok(attempt.durationMs < 60_000, JSON.stringify(attempt));
+		else assert.match(result.output, /<root>.*budget 60000 ms/);
+		assert.ok(result.report.files[0].sharedSetupMs >= 100_000);
+	}
 });
 
 test("node:test report writes are best effort for passing and failing suites", (context) => {

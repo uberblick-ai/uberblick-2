@@ -250,7 +250,8 @@ export async function importSeedDocs(
 /**
  * A fixed group ID makes offline seeds converge to one group. Concurrent
  * nested-map creates select one whole map, so callers must supply the same
- * name and pins; workspace creation serializes local seeds with its seed lock.
+ * name and pins. Workspace creation seeds separate fresh stores, each protected
+ * against removal by its own creation role.
  */
 export interface StarterSeed {
   /** The group's fixed id. */
@@ -334,7 +335,7 @@ export async function importWorkspaceSeed(
   try {
     if (starter !== null) {
       // Settle hydrates and checks log health before eligibility. An extra
-      // wait would repeat connect grace offline while holding the seed lock.
+      // wait would repeat connect grace offline before importing any documents.
       await replicas.settle();
       if (!holdsOnlyStarters(replicas, docs)) {
         log.warn("not seeding a starter layout into a workspace in use", {

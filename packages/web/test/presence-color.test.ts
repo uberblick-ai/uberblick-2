@@ -21,6 +21,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { readAuthEnvelope } from "@uberblick/schema/protocol";
 import { importRootSecret, verifyToken } from "@uberblick/schema/token";
+import { getDirectoryMap, tombstoneDirectoryEntry, upsertDirectoryEntry } from "@uberblick/schema";
 import * as Y from "yjs";
 import {
   Awareness,
@@ -116,6 +117,41 @@ function seenByPeer(connection: RoomConnection): { name: string; color: string }
 
 beforeEach(() => {
   installStorage();
+});
+
+it("holds an archive in the directory room without an open document editor", () => {
+  const uuid = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const handle = acquireRoom(`${WORKSPACE}/_directory`, { name: "tab", color: DEALT });
+  const directory = handle.connection.ydoc;
+  const seed = new Y.Doc();
+  const writer = new Y.Doc();
+  const peer = new Y.Doc();
+  seed.clientID = 100;
+  writer.clientID = 298595204;
+  peer.clientID = 529468268;
+  directory.clientID = 900000000;
+  try {
+    upsertDirectoryEntry(seed, { uuid, title: "Initial title" });
+    Y.applyUpdate(writer, Y.encodeStateAsUpdate(seed));
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(seed));
+    tombstoneDirectoryEntry(writer, uuid);
+    upsertDirectoryEntry(peer, { uuid, title: "Concurrent title" });
+    Y.applyUpdate(directory, Y.encodeStateAsUpdate(writer));
+
+    Y.applyUpdate(directory, Y.encodeStateAsUpdate(peer));
+
+    expect(getDirectoryMap(directory).get(uuid)).toMatchObject({ deleted: true });
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(directory));
+    expect(getDirectoryMap(peer).get(uuid)).toMatchObject({ deleted: true });
+    const settled = Y.encodeStateVector(directory);
+    Y.applyUpdate(directory, Y.encodeStateAsUpdate(peer));
+    expect(Y.encodeStateVector(directory)).toEqual(settled);
+  } finally {
+    handle.release();
+    seed.destroy();
+    writer.destroy();
+    peer.destroy();
+  }
 });
 
 it("publishes a chosen presence colour to peers, in every room and after a reload", () => {

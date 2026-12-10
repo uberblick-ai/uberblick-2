@@ -175,6 +175,7 @@ export async function removeWorkspaceCommand({ positionals, values }: CommandArg
         forgetWorkspace(id);
         // Keep the role held through every unlink; a live serving lock is never removed.
         rmSync(`${databasePath}.serving-lock`, { force: true });
+        rmSync(`${databasePath}.creating-lock`, { force: true });
       } finally {
         role.close();
       }

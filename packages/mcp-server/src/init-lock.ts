@@ -21,9 +21,6 @@ import { removeQuietly } from "./safe-write.js";
 /** Beside the files it protects, so one directory holds one machine's state. */
 const LOCK_FILE = ".init.lock";
 
-/** Separate seed lock covers read-before-write eligibility checks and longer writes. */
-const SEED_LOCK_FILE = ".seed.lock";
-
 /**
  * Do not apply the terminal-probe test ceiling: a live sibling may legitimately
  * hold this lock while doing work, so shortening its wait creates false failures.
@@ -41,11 +38,6 @@ export interface InitLock {
 
 export function initLockPath(env: NodeJS.ProcessEnv = process.env): string {
   return join(dirname(credentialsPath(env)), LOCK_FILE);
-}
-
-/** Workspace creation holds this through offline seeding before publishing its binding. */
-export function seedLockPath(env: NodeJS.ProcessEnv = process.env): string {
-  return join(dirname(credentialsPath(env)), SEED_LOCK_FILE);
 }
 
 /**

@@ -408,7 +408,7 @@ describe("the URL and the app are two-way bound", () => {
     };
 
     click("Keep controls");
-    expect(shown()).toBe(`${listPath}/: earlier`);
+    expect(shown()).toBe(`${listPath}/?from=sidebar: earlier`);
     expect(window.history.length).toBe(initialLength);
     expect(window.location.search).toBe("?from=sidebar");
     expect(window.location.hash).toBe("#list");

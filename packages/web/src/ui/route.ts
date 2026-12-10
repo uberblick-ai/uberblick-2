@@ -37,7 +37,7 @@ export type Route =
   | { kind: "no-workspace"; reason: "absent" }
   | { kind: "no-workspace"; reason: "invalid"; configured: string }
   | { kind: "list"; workspace: Workspace }
-  | { kind: "all"; workspace: Workspace }
+  | { kind: "all"; workspace: Workspace; memoryState?: "awaiting-review" }
   | { kind: "settings"; workspace: Workspace; page: SettingsPage }
   | { kind: "doc"; workspace: Workspace; uuid: string; history?: RevisionView }
   | { kind: "decision"; workspace: Workspace; topic: string; record: string }
@@ -95,7 +95,8 @@ function readRevisionRoute(segments: string[], workspace: Workspace): Route | nu
  * yields no-workspace with its distinct cause.
  */
 export function parseRoute(pathname: string, configured: string | null): Route {
-  const parts = pathname.split("/");
+  const [path = "", query = ""] = pathname.split("?", 2);
+  const parts = path.split("/");
   // Drop one benign trailing slash. Reject every other empty segment,
   // matching parseRoom, rather than constructing a malformed room key.
   if (parts.length > 1 && parts[parts.length - 1] === "") parts.pop();
@@ -173,7 +174,11 @@ export function parseRoute(pathname: string, configured: string | null): Route {
   // names the lowercase document, and `canonicalPath` puts that spelling in
   // the address bar. The rejection message keeps the spelling as typed: it is
   // about the link on screen.
-  if (canonical === ALL_SEGMENT) return { kind: "all", workspace };
+  if (canonical === ALL_SEGMENT) {
+    const filters = new URLSearchParams(query);
+    return { kind: "all", workspace, ...(filters.get("tab") === "memories" && filters.get("state") === "awaiting-review"
+      ? { memoryState: "awaiting-review" as const } : {}) };
+  }
   const uuid = canonicalDocumentUuid(second);
   if (uuid === null) {
     return {
@@ -230,8 +235,8 @@ export function decisionRecordPath(
 }
 
 /** The workspace All docs listing path. */
-export function allPath(segment: string): string {
-  return `/${segment}/${ALL_SEGMENT}`;
+export function allPath(segment: string, memoryState?: "awaiting-review"): string {
+  return `/${segment}/${ALL_SEGMENT}${memoryState === undefined ? "" : "?tab=memories&state=awaiting-review"}`;
 }
 
 /** The path of one workspace-settings destination. */
@@ -252,7 +257,7 @@ export function canonicalPath(route: Route): string | null {
     case "list":
       return `/${route.workspace.segment}`;
     case "all":
-      return allPath(route.workspace.segment);
+      return allPath(route.workspace.segment, route.memoryState);
     case "settings":
       return settingsPath(route.workspace.segment, route.page);
     case "doc":
@@ -309,10 +314,10 @@ export function isPlainClick(event: Pick<MouseEvent, "button" | "metaKey" | "ctr
  */
 export function useRoutePath<State = unknown>(): [string, Navigate, State | null, (state: State) => void] {
   const [route, setRoute] = useState(() => ({
-    path: window.location.pathname, state: window.history.state as State | null,
+    path: window.location.pathname + window.location.search, state: window.history.state as State | null,
   }));
   const read = useCallback(() => setRoute({
-    path: window.location.pathname, state: window.history.state as State | null,
+    path: window.location.pathname + window.location.search, state: window.history.state as State | null,
   }), []);
 
   useEffect(() => {
@@ -323,7 +328,7 @@ export function useRoutePath<State = unknown>(): [string, Navigate, State | null
   const navigate = useCallback<Navigate>((next, mode = "push") => {
     // Guarded: pushing the address we are already at would put a duplicate
     // entry in the history, so Back would appear to do nothing.
-    if (next !== window.location.pathname) {
+    if (next !== window.location.pathname + window.location.search) {
       if (mode === "replace") window.history.replaceState(window.history.state, "", next);
       else window.history.pushState(null, "", next);
     }

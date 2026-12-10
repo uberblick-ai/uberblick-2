@@ -1,4 +1,4 @@
-import { listDirectory } from "@uberblick/schema";
+import { listDirectory, memoryReviewState } from "@uberblick/schema";
 import { strictInput } from "../inputs.js";
 import { isoTimestamp } from "../timestamps.js";
 import { READ, operation } from "./operation.js";
@@ -39,6 +39,8 @@ export const getMemoriesOperation = operation(READ, inputSchema, (context, args,
           title: entry.title,
           description: entry.description ?? null,
           ...memoryScopeJson(entry),
+          // known limit: released-client changes reach this cache after a current replica opens the memory; revisit when the directory can validate rooms independently.
+          reviewState: memoryReviewState(entry),
           // known limit: directory traces may predate edits through other paths; revisit when the index can validate memory versions.
           ...memoryTraceJson(entry),
           ...(updatedAt === undefined ? {} : { updatedAt }),
