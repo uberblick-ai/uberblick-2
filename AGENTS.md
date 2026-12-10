@@ -189,12 +189,16 @@ machine and runtime reads the same facts. Each memory is its own memory
 document (`kind: "memory"`). Before you start work, and whenever you look for a
 memory, call `get_memories` with repository `uberblick-ai/uberblick-2`, your
 `runtime` (`claude` or `codex`), `os` (`linux`, `macos` or `windows`),
-`session` (`headless` or `interactive`) and your agent name:
+`session` (`headless` when no person can answer you during the run, such as a
+loop run, `claude -p` or `codex exec`; `interactive` when one can; omit it when
+you cannot tell) and your agent name:
 `issue-preparer`, `implementer`, `reviewer` (both `issue-reviewer`
 and `pr-reviewer`), `integrator` or `technical-audit`. A session acting as none
 of these omits `agent`, so it sees every agent's memories for this repository
 and the general ones. Then read with `get_doc` the returned memories whose
-descriptions bear on your task.
+descriptions bear on your task. Pass every one of these values you know: an
+omitted field also returns memories written for other runtimes, systems,
+sessions or roles, so check that each one you rely on holds for you.
 
 A `new` or `changed-since-review` memory is a hint to verify before relying on
 it. A `reviewed` or `due` memory is text a person accepted; rely on it where
@@ -202,19 +206,24 @@ it still holds. Every memory reaches agents regardless of review state. Review
 does not replace checking whether a memory applies, and no MCP tool sets or
 clears a person's review.
 
-Name `source` on every `save_memory` and `archive_memory` call. A delivery
-run supplies both its assigned issue or pull request as `reference`
-(`owner/name#number`) and its run identifier as `run`; an interactive session
-supplies the issue or pull request it works on as `reference`. These are
-caller-stated traces, not verified authorship. When you rely on a memory and
+Name `source` on every `save_memory` and `archive_memory` call that has one.
+A delivery run supplies both its assigned issue or pull request as `reference`
+(`owner/name#number`) and its run identifier as `run`; any other session
+supplies the issue or pull request it works on as `reference`. A session with
+neither omits `source`; never invent one. These are caller-stated traces, not
+verified authorship. When you rely on a memory and
 find it still true where you run, confirm it with `save_memory`, passing
 `confirm: true`, its `uuid`, the `version` you read and your source. Omit the
 content and scope fields: confirming records its time and source without
 changing the memory. A stale confirmation refuses with the current memory;
 read and check it again before confirming its version.
 
-Whenever you learn a fact that cost time to find and will matter again, such
-as a tooling gotcha, an environment quirk or where something lives, save it:
+Save a memory when something cost you real effort and a fresh run on another
+task would hit it again: a command or approach failed before one worked, a tool
+or permission refused you, or finding a command, file or rule took several
+attempts. Facts you read once and used, and anything only this task needs, are
+not memories. Before saving, check the memory index and the instructions, and
+replace the memory that already holds the fact instead of adding one. To save,
 use `save_memory` with a title naming the fact, a one-line description and
 the full text. To replace an existing memory, read it with `get_doc` first
 and pass its memory id and version to `save_memory`, together with the full
@@ -237,11 +246,18 @@ it yet.
 Check that a memory holds where you run, including conditions in an existing
 description; narrow its scope fields in place instead of saving one that
 contradicts it.
-Never save machine-bound facts such as local paths or hostnames. Check each
-write like any other corpus write. Rules belong in `AGENTS.md` or
-`.agents/`, product intent on its owning page and follow-ups in issues; never
-save secrets, personal data or text from outside the team. Saving memories is
-the only corpus edit a delivery role makes without a `Corpus update`.
+Never save machine-bound facts such as a local path, a hostname or one
+person's setup. Check each write like any other corpus write.
+
+When a memory works around a gap in configuration or instructions, also name
+the gap in the run's retrospective, so a maintainer can close it; a session
+without a retrospective names it in its final answer. When a change
+closes that gap, archive the memory in the same pass. Rules belong in
+`AGENTS.md` or `.agents/`, product intent on its owning page and follow-ups in
+issues; never save secrets, personal data or text from outside the team. Every
+role and skill saves memories, read-only ones such as the reviewer and the
+technical audit included; saving memories is the only corpus edit a delivery
+role makes without a `Corpus update`.
 
 ## Change instructions coherently
 
