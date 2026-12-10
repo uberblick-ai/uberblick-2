@@ -4,6 +4,7 @@
  */
 
 import type * as Y from "yjs";
+import { writeDirectoryEntry, reconcileDirectoryArchives, purgeDirectoryArchives } from "./directory-archives.js";
 import { readDocumentLifecycle } from "./types.js";
 import { canonicalDocumentUuid } from "./rooms.js";
 import { readSyncedDocId } from "./synced-doc-id.js";
@@ -174,6 +175,11 @@ export function getDirectoryMap(dirDoc: Y.Doc): Y.Map<unknown> {
   return dirDoc.getMap<unknown>(DIRECTORY_DOCS_KEY);
 }
 
+/** Reconcile explicit archive intents after a directory update is durable. */
+export function enforceDirectoryArchives(dirDoc: Y.Doc): void {
+  reconcileDirectoryArchives(dirDoc, getDirectoryMap(dirDoc), new Set(listDeletedDirectoryUuids(dirDoc)));
+}
+
 function getUpdatedAtMap(dirDoc: Y.Doc): Y.Map<unknown> {
   return dirDoc.getMap<unknown>(DIRECTORY_UPDATED_AT_KEY);
 }
@@ -252,6 +258,7 @@ export function enforceDeletedDirectoryEntries(dirDoc: Y.Doc): void {
       const separator = key.lastIndexOf(":");
       if (separator > 0 && deleted.has(key.slice(0, separator))) stamps.delete(key);
     }
+    purgeDirectoryArchives(dirDoc, deleted);
   });
 }
 
@@ -651,9 +658,8 @@ function memoryReviewCache(kind: DocumentKind | undefined, entry: DirectoryUpser
 }
 
 /**
- * Upserts on create/rename/retag retain observed tombstones. An offline upsert
- * that has not seen an archive can win the whole-entry conflict and resurrect
- * the document; stickiness is observed state, not a concurrent merge rule.
+ * Metadata writes preserve observed archives. Separate causal archive evidence
+ * also holds against unseen current writers when replicas reconcile updates.
  */
 export function upsertDirectoryEntry(
   dirDoc: Y.Doc,
@@ -744,7 +750,7 @@ export function upsertDirectoryEntry(
       ...(kind === "decision" ? readDecisionFields(cache) : {}),
     };
     cacheRelatedPages(dirDoc, entry, next);
-    docs.set(entry.uuid, next);
+    writeDirectoryEntry(dirDoc, docs, entry.uuid, next);
   });
 }
 
@@ -759,7 +765,7 @@ function tombstoneOneDirectoryEntry(dirDoc: Y.Doc, uuid: string, topic?: string)
       readStored(docs.get(uuid)),
       recordedUpdatedAt(dirDoc, uuid),
     );
-    docs.set(
+    writeDirectoryEntry(dirDoc, docs,
       uuid,
       carryForward(
         {
@@ -771,14 +777,15 @@ function tombstoneOneDirectoryEntry(dirDoc: Y.Doc, uuid: string, topic?: string)
         },
         existing,
       ) satisfies StoredEntry,
+      "archive",
     );
   });
 }
 
 /**
  * Only an observed tombstone is lifted; live/unknown entries produce no update.
- * Preserve all cached fields. Concurrent restore/archive writes follow Yjs key
- * order, which does not represent the recency of a person's intent.
+ * Preserve all cached fields. Restore removes observed archive intents;
+ * a concurrent unseen archive intent survives.
  */
 function restoreOneDirectoryEntry(dirDoc: Y.Doc, uuid: string): void {
   if (isDirectoryEntryDeleted(dirDoc, uuid)) return;
@@ -791,12 +798,13 @@ function restoreOneDirectoryEntry(dirDoc: Y.Doc, uuid: string): void {
     return;
   }
   dirDoc.transact(() => {
-    docs.set(
+    writeDirectoryEntry(dirDoc, docs,
       uuid,
       carryForward(
         { title: existing.title, tags: existing.tags },
         existing,
       ) satisfies StoredEntry,
+      "restore",
     );
   });
 }

@@ -16,6 +16,7 @@ import {
   directoryRoom,
   GITHUB_ITEMS_SUFFIX,
   enforceDeletedDirectoryEntries,
+  enforceDirectoryArchives,
   isDirectoryEntryDeleted,
   listDeletedDirectoryUuids,
   parseRoom,
@@ -352,14 +353,15 @@ function rememberDeletedRoom(room: string): void {
   entries.get(room)?.haltDeleted();
 }
 
-function watchDirectoryDeletion(ydoc: Y.Doc, workspaceId: string): void {
-  const reconcileDeleted = (): void => {
+function watchDirectoryLifecycle(ydoc: Y.Doc, workspaceId: string): void {
+  const reconcile = (): void => {
+    enforceDirectoryArchives(ydoc);
     enforceDeletedDirectoryEntries(ydoc);
     for (const uuid of listDeletedDirectoryUuids(ydoc)) {
       rememberDeletedRoom(roomForDoc(workspaceId, uuid));
     }
   };
-  ydoc.on("update", reconcileDeleted);
+  ydoc.on("update", reconcile);
 }
 
 function refreshRoomStatus(
@@ -605,7 +607,7 @@ function openRoom(room: string, identity: AwarenessUser): Entry {
     },
   };
 
-  if (parsed.isDirectory) watchDirectoryDeletion(ydoc, parsed.workspaceId);
+  if (parsed.isDirectory) watchDirectoryLifecycle(ydoc, parsed.workspaceId);
 
   return { connection, listeners, refreshStatus: refresh, startPresence, stopPresence, haltDeleted, replacements: new Set(), presenceRefs: 0, refs: 0 };
 }

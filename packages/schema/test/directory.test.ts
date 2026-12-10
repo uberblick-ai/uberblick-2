@@ -11,6 +11,7 @@ import {
   directoryStubDiffers,
   documentDirectoryFields,
   enforceDeletedDirectoryEntries,
+  enforceDirectoryArchives,
   getAnnotationsMap,
   getDirectoryEntry,
   getDirectoryMap,
@@ -237,13 +238,7 @@ describe("directory doc", () => {
     expect(getDirectoryEntry(dir, GAMMA)).toBeNull();
   });
 
-  // The limit of the sticky tombstone, pinned because it is the contract rather
-  // than the preference. Stickiness is observed state: `upsertDirectoryEntry`
-  // can only preserve a `deleted` flag it can see. A replica that never saw the
-  // tombstone writes an ordinary whole-entry update, and whole-entry updates
-  // converge by update order — so an offline rename can outlive an archive and
-  // bring the document back with nobody calling restoreDirectoryEntry.
-  it("does not hold against a concurrent upsert that never saw the tombstone", () => {
+  it("holds against a current concurrent upsert that never saw the archive", () => {
     const archiver = new Y.Doc();
     const renamer = new Y.Doc();
     // Concurrent writes to one key converge by client id, so pin the ids rather
@@ -258,15 +253,12 @@ describe("directory doc", () => {
     tombstoneDirectoryEntry(archiver, ALPHA);
     upsertDirectoryEntry(renamer, { uuid: ALPHA, title: "Alpha, renamed offline" });
     syncDocs(archiver, renamer);
-
-    const resurrected = {
-      uuid: ALPHA,
-      title: "Alpha, renamed offline",
-      tags: [],
-    };
-    expect(getDirectoryEntry(archiver, ALPHA)).toEqual(resurrected);
-    expect(getDirectoryEntry(renamer, ALPHA)).toEqual(resurrected);
-    expect(listDirectory(archiver)).toEqual([resurrected]);
+    enforceDirectoryArchives(archiver);
+    enforceDirectoryArchives(renamer);
+    syncDocs(archiver, renamer);
+    expect(getDirectoryEntry(archiver, ALPHA)?.deleted).toBe(true);
+    expect(getDirectoryEntry(renamer, ALPHA)?.deleted).toBe(true);
+    expect(listDirectory(archiver)).toEqual([]);
   });
 
   it("tombstones a uuid it has never seen", () => {

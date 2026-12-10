@@ -9,6 +9,7 @@ import {
   GITHUB_ITEMS_SUFFIX,
   directoryRoom,
   enforceDeletedDirectoryEntries,
+  enforceDirectoryArchives,
   repairDirectoryStub,
   isDirectoryEntryArchived,
   decisionTopicArchived,
@@ -721,6 +722,9 @@ export class Replicas {
    */
   private afterChange(replica: Replica, authored: boolean): void {
     if (replica.isDirectory) {
+      if (this.persistenceFailure !== null) return;
+      enforceDirectoryArchives(replica.doc);
+      this.assertHealthy();
       this.purgeDeletedDocs();
       this.reconcileDirectory();
       return;
