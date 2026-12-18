@@ -2,7 +2,7 @@
  * Reserve stdout for MCP frames; diagnostics go to stderr through ./log.ts.
  */
 
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { resolveAgentSession, resolveMcpConfig } from "./config.js";
 import { log } from "./log.js";
 import { createMcpServer } from "./server.js";
@@ -54,7 +54,8 @@ async function main(): Promise<void> {
   process.stdin.on("end", () => shutdown("stdin-end"));
   process.stdin.on("close", () => shutdown("stdin-close"));
 
-  await instance.connect(new StdioServerTransport());
+  // serveStdio answers both the 2025 initialize handshake and 2026-07-28 server/discover.
+  serveStdio(() => instance.prepare(), { onerror: (error) => log.warn("stdio transport error", error) });
 }
 
 main().catch((error: unknown) => {

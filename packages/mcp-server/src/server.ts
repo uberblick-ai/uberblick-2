@@ -8,6 +8,7 @@ import type { Transport, RequestId, ServerContext } from "@modelcontextprotocol/
 import type { McpConfig } from "./config.js";
 import type { CredentialProvider } from "./credential-provider.js";
 import { registerHelpResources } from "./help-resources.js";
+import { bundledSkills } from "./skills.js";
 import { log } from "./log.js";
 import type { Replicas } from "./replica.js";
 import type { MirrorStore } from "./store.js";
@@ -46,6 +47,8 @@ export interface UberblickMcpSession {
   drain(): Promise<void>;
   /** Attach a transport and start serving. */
   connect(transport: Transport): Promise<void>;
+  /** Seed and return the server for an SDK entry point that owns the transport, such as serveStdio. */
+  prepare(): Promise<McpServer>;
   /** Close this session's transport and drain its admitted work. */
   close(): Promise<void>;
 }
@@ -170,7 +173,7 @@ function openSession(
       websiteUrl: "https://github.com/uberblick-ai/uberblick-2",
       version: mcpVersion(),
     },
-    { instructions: startupInstructions(replicas) },
+    { instructions: startupInstructions(replicas), extensions: [bundledSkills] },
   );
   if (runtime.initializedClientIdentity) {
     server.server.oninitialized = () => {
@@ -233,6 +236,18 @@ function openSession(
           session: config.sessionId,
         });
       });
+    },
+    async prepare() {
+      await work.run(async () => {
+        await runtime.seed();
+        log.info("serving", {
+          workspace: config.workspaceId,
+          database: config.databasePath,
+          hub: replicas.sync.enabled ? config.hubUrl : "disabled",
+          session: config.sessionId,
+        });
+      });
+      return server;
     },
     close() {
       if (closing !== null) return closing;
