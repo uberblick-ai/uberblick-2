@@ -1,7 +1,6 @@
 /** Sessions share workspace state while admission and transport lifetime stay private. */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import type { CallToolResult } from "@modelcontextprotocol/client";
 import { createTagCatalogEntry, getMeta } from "@uberblick/schema";
 import { afterEach, expect, it, vi } from "vitest";
 import { STARTUP_ORIENTATION } from "../src/help-topics.js";

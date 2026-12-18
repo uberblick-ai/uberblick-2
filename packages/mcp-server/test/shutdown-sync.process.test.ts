@@ -1,8 +1,8 @@
 /** A departing stdio process waits for acknowledgement while its replicas live. */
 
 import { mainProcess } from "./process-helpers.js";
-import { ReadBuffer, serializeMessage } from "@modelcontextprotocol/sdk/shared/stdio.js";
-import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
+import { ReadBuffer, serializeMessage } from "@modelcontextprotocol/server";
+import type { JSONRPCMessage } from "@modelcontextprotocol/server";
 import { getBlocks, readOriginUpdate } from "@uberblick/schema";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, expect, it } from "vitest";

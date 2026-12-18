@@ -3,10 +3,8 @@
  * background. Transport startup settles and seeds tags before admitting calls.
  */
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { getMethodLiteral } from "@modelcontextprotocol/sdk/server/zod-json-schema-compat.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import type { RequestId } from "@modelcontextprotocol/sdk/types.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import type { Transport, RequestId, ServerContext } from "@modelcontextprotocol/server";
 import type { McpConfig } from "./config.js";
 import type { CredentialProvider } from "./credential-provider.js";
 import { registerHelpResources } from "./help-resources.js";
@@ -182,17 +180,19 @@ function openSession(
   }
   if (runtime.onToolCallFinished !== undefined || runtime.hostedScope) {
     const onToolCallFinished = runtime.onToolCallFinished;
-    const setRequestHandler = server.server.setRequestHandler.bind(server.server);
-    server.server.setRequestHandler = (schema, handler) => {
-      const method = getMethodLiteral(schema);
+    // v2 registers spec handlers by method string; McpServer installs tools/* lazily through this seam.
+    type Handler = (request: unknown, ctx: ServerContext) => Promise<Record<string, unknown>>;
+    type SetHandler = (method: string, handler: Handler) => void;
+    const original = server.server.setRequestHandler.bind(server.server) as unknown as SetHandler;
+    const patched: SetHandler = (method, handler) => {
       if (method !== "tools/call" && !(runtime.hostedScope && method === "tools/list")) {
-        setRequestHandler(schema, handler);
+        original(method, handler);
         return;
       }
-      setRequestHandler(schema, async (request, extra) => {
+      original(method, async (request, ctx) => {
         try {
-          const result = await handler(request, extra);
-          if (method === "tools/list" && !extra.authInfo?.scopes.includes("docs:write") &&
+          const result = await handler(request, ctx);
+          if (method === "tools/list" && !ctx.http?.authInfo?.scopes.includes("docs:write") &&
               "tools" in result && Array.isArray(result.tools)) {
             return { ...result, tools: result.tools.filter((listed: { name: string }) =>
               tools.some(tool => tool.name === listed.name && tool.writes === null)) };
@@ -200,10 +200,11 @@ function openSession(
           return result;
         } finally {
           // Cancellation suppresses the SDK's reply without ending its handler.
-          if (method === "tools/call") onToolCallFinished?.(extra.requestId);
+          if (method === "tools/call") onToolCallFinished?.(ctx.mcpReq.id);
         }
       });
     };
+    (server.server as unknown as { setRequestHandler: SetHandler }).setRequestHandler = patched;
   }
   const help = registerTools(server, replicas, work, runtime.waitForWriteAcknowledgement, runtime.assertWriteScope);
   registerHelpResources(server, help, work);

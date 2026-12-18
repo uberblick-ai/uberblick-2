@@ -7,7 +7,7 @@
  * Permanent deletion requires archive first.
  */
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import type { Replicas } from "./replica.js";
 import type { ServerWork } from "./server-work.js";
 import { HelpCatalog } from "./help.js";
@@ -32,7 +32,12 @@ export function registerTools(
       inputSchema: tool.input,
       outputSchema: tool.output,
       annotations: tool.annotations,
-    }, guarded(tool, context, waitForWriteAcknowledgement, assertWriteScope));
+    }, (() => {
+      const call = guarded(tool, context, waitForWriteAcknowledgement, assertWriteScope);
+      // v2 hands tools a ServerContext; the adapter keeps the v1-shaped request it was written for.
+      return (args: Record<string, unknown>, ctx: ServerContext) =>
+        call(args, { signal: ctx.mcpReq.signal, ...(ctx.mcpReq._meta === undefined ? {} : { _meta: ctx.mcpReq._meta }) });
+    })());
     captureTool(help, tool, registered);
   }
   return help;

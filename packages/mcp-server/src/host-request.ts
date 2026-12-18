@@ -1,7 +1,8 @@
 import { Readable } from "node:stream";
 import type { IncomingMessage } from "node:http";
-import { readRequestBody } from "@modelcontextprotocol/sdk/server/requestBody.js";
-import { CallToolRequestSchema, isJSONRPCRequest, JSONRPCMessageSchema, type RequestId } from "@modelcontextprotocol/sdk/types.js";
+import { isJSONRPCRequest, readRequestBody } from "@modelcontextprotocol/server";
+import type { RequestId } from "@modelcontextprotocol/server";
+import { CallToolRequestSchema, JSONRPCMessageSchema } from "@modelcontextprotocol/core";
 import { tools } from "./tool-table.js";
 
 /** A whole POST is refused if any message attempts a writing tool. */

@@ -1,20 +1,19 @@
 /** SDK adapter for bundled resources and help captured from tool registrations. */
-import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { normalizeObjectSchema } from "@modelcontextprotocol/sdk/server/zod-compat.js";
-import { parseWithCompat } from "@modelcontextprotocol/sdk/server/zod-json-schema-compat.js";
+import { ResourceTemplate } from "@modelcontextprotocol/server";
+import type { McpServer, RegisteredTool } from "@modelcontextprotocol/server";
+import type { z } from "zod";
 import type { HelpCatalog, ToolHelp } from "./help.js";
 import type { ServerWork } from "./server-work.js";
 import { ClientSafeResourceError, guardedResource } from "./resource-adapter.js";
 
 /** Render the schemas as tools/list advertises them, and refuse an example they reject. */
 export function captureTool(help: HelpCatalog, entry: ToolHelp, tool: RegisteredTool): void {
-  const input = normalizeObjectSchema(tool.inputSchema);
-  const output = normalizeObjectSchema(tool.outputSchema);
+  const input = tool.inputSchema as z.ZodObject | undefined;
+  const output = tool.outputSchema as z.ZodObject | undefined;
   if (input === undefined || output === undefined || tool.title === undefined || tool.description === undefined) {
     throw new Error(`Help requires the full registered contract for ${entry.name}`);
   }
-  parseWithCompat(input, entry.example);
+  input.parse(entry.example);
   help.addTool(entry, { title: tool.title, description: tool.description });
 }
 

@@ -1,5 +1,5 @@
 /** The failure boundary shared by resource list and read callbacks. */
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import { PERSISTENCE_ERROR_MESSAGE } from "./failures.js";
 import { log } from "./log.js";
 import { PersistenceError } from "./replica.js";
@@ -7,7 +7,7 @@ import { ServerShuttingDownError } from "./server-work.js";
 import { WorkspaceDetachedError, WorkspaceRemovedError } from "./store.js";
 
 /** Only deliberate resource refusals may carry their message and data through. */
-export class ClientSafeResourceError extends McpError {}
+export class ClientSafeResourceError extends ProtocolError {}
 
 export const INTERNAL_RESOURCE_ERROR_MESSAGE =
   "The resource call failed for an unhandled reason; see this server's stderr log for the cause.";
@@ -36,7 +36,7 @@ export function guardedResource<Args extends unknown[], Result>(
       }
       // The SDK forwards message/code/data verbatim. McpError adds a prefix to
       // its message, so use a plain error to send exactly the safe sentence.
-      throw Object.assign(new Error(message), { code: ErrorCode.InternalError });
+      throw Object.assign(new Error(message), { code: ProtocolErrorCode.InternalError });
     }
   };
 }

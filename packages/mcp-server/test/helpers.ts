@@ -1,10 +1,9 @@
 /** Integration rigs use a real MCP transport, file-backed store and optional hub. */
 
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import type { JsonSchemaValidator, jsonSchemaValidator } from "@modelcontextprotocol/sdk/validation";
-import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import type { JsonSchemaValidator, jsonSchemaValidator } from "@modelcontextprotocol/client";
 import type { Hub, HubLogger, HubLogRecord } from "@uberblick/hub";
 import { createHub, silentLogger } from "@uberblick/hub";
 import { importRootSecret, MAX_TOKEN_LIFETIME_SECONDS, mintToken } from "@uberblick/schema/token";

@@ -1,6 +1,6 @@
 /** Shutdown keeps admitted calls and startup work on live replicas. */
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import { getMeta } from "@uberblick/schema";
 import { afterAll, expect, it, vi } from "vitest";
 import type { Replicas, Replica } from "../src/replica.js";

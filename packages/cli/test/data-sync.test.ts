@@ -3,8 +3,8 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { Client } from "@modelcontextprotocol/client";
 import { createHub, silentLogger, type Hub } from "@uberblick/hub";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEAD_HUB_URL, pointAt, removeTempDirs, runUbAsync, sandbox, type Sandbox } from "./helpers.js";

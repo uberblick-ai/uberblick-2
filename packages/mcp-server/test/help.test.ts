@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
 import { render } from "@uberblick/ablauf";
 import { createTagCatalogEntry, parseScatterConfig, prepareChartView, setTags } from "@uberblick/schema";
 import { parseWireframe } from "@uberblick/wireframe";

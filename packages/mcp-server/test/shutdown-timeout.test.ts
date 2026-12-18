@@ -1,5 +1,5 @@
 /** Shutdown budgets include admitted startup work and credential publication. */
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { setWorkspaceName } from "@uberblick/schema";
 import { expect, it, vi } from "vitest";
 import { createMcpServer } from "../src/server.js";

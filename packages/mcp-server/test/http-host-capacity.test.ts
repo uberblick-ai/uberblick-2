@@ -3,10 +3,8 @@ import { once } from "node:events";
 import { statSync } from "node:fs";
 import { request, type ClientRequest, type ServerResponse } from "node:http";
 import { dirname } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { ProgressNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import type { Transport } from "@modelcontextprotocol/client";
 import { startDeviceSyncHub } from "@uberblick/hub/test-device-sync";
 import { getMeta, roomForDoc } from "@uberblick/schema";
 import { afterEach, expect, it, vi } from "vitest";
@@ -352,7 +350,7 @@ it("releases a cancelled SDK call after its handler finishes and then evicts its
   const settle = runtime.replicas.settle.bind(runtime.replicas);
   vi.spyOn(runtime.replicas, "settle").mockImplementationOnce(async (...args) => { await held.wait(); return settle(...args); });
   const abort = new AbortController();
-  const cancelled = client.callTool({ name: "list_docs", arguments: {} }, undefined, { signal: abort.signal })
+  const cancelled = client.callTool({ name: "list_docs", arguments: {} }, { signal: abort.signal })
     .catch((error: unknown) => error);
   pending.push(cancelled);
   await held.entered;
@@ -445,7 +443,7 @@ it("releases a reservation when cancellation arrives before its tool handler sta
   const order: string[] = [];
   let observeCancellation!: () => void;
   const cancellationObserved = new Promise<void>(resolve => { observeCancellation = resolve; });
-  session.server.server.setNotificationHandler(ProgressNotificationSchema, () => {
+  session.server.server.setNotificationHandler('notifications/progress', () => {
     order.push("cancelled");
     observeCancellation();
   });

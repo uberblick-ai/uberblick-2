@@ -2,7 +2,7 @@
  * Reserve stdout for MCP frames; diagnostics go to stderr through ./log.ts.
  */
 
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { resolveAgentSession, resolveMcpConfig } from "./config.js";
 import { log } from "./log.js";
 import { createMcpServer } from "./server.js";

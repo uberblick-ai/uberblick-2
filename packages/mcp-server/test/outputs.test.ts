@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { McpServer, InMemoryTransport } from "@modelcontextprotocol/server";
+import type { CallToolResult, ServerContext } from "@modelcontextprotocol/server";
+import { Client } from "@modelcontextprotocol/client";
 import { appendBlock, CALLOUT_VARIANTS, findBlockElement, tableRows } from "@uberblick/schema";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -36,10 +35,10 @@ async function probe(
   server.registerTool(tool, {
     inputSchema: z.object({}).strict(),
     outputSchema: outputSchemas[tool],
-  }, guarded({
+  }, (args: Record<string, unknown>, ctx: ServerContext) => guarded({
     ...toolNamed(tool),
     operation: async () => typeof answer === "function" ? answer() : answer,
-  }, { work: new ServerWork() } as ToolContext));
+  }, { work: new ServerWork() } as ToolContext)(args, { signal: ctx.mcpReq.signal }));
   const client = new Client({ name: "output-contract-client", version: "0.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   close.push(async () => {

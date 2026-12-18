@@ -1,4 +1,4 @@
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { log } from "../src/log.js";
 import { PersistenceError } from "../src/replica.js";
@@ -17,14 +17,14 @@ it.each([
   const handler = guardedResource(() => { throw cause; });
 
   await expect(handler()).rejects.toMatchObject({
-    code: ErrorCode.InternalError,
+    code: ProtocolErrorCode.InternalError,
     message,
   });
   expect(reported).not.toHaveBeenCalled();
 });
 
 it("contains asynchronous resource rejections, including arbitrary protocol error messages and data", async () => {
-  const cause = new McpError(-32042, "Private SQL failure at /private/workspace.sqlite", {
+  const cause = new ProtocolError(-32042, "Private SQL failure at /private/workspace.sqlite", {
     sql: "SELECT secret FROM records",
   });
   const reported = vi.spyOn(log, "error").mockImplementation(() => {});
@@ -36,7 +36,7 @@ it("contains asynchronous resource rejections, including arbitrary protocol erro
 
   expect(refused).toBeInstanceOf(Error);
   expect(refused).toMatchObject({
-    code: ErrorCode.InternalError,
+    code: ProtocolErrorCode.InternalError,
     message: INTERNAL_RESOURCE_ERROR_MESSAGE,
   });
   expect(refused).not.toHaveProperty("data");

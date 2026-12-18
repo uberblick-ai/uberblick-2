@@ -1,8 +1,8 @@
 /** Document data uses the existing room log, snapshots and hub sync path. */
 
 import { mainProcess } from "./process-helpers.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport, getDefaultEnvironment, } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
+import { Client } from "@modelcontextprotocol/client";
 import { dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PACKAGE_ROOT, WORKSPACE, cleanupTestResources, tempDatabasePath, waitUntil } from "./helpers.js";

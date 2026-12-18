@@ -1,8 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import type { Transport, CallToolResult } from "@modelcontextprotocol/client";
 import { startDeviceSyncHub } from "@uberblick/hub/test-device-sync";
 import { getMeta } from "@uberblick/schema";
 import { afterEach, expect, it, vi } from "vitest";

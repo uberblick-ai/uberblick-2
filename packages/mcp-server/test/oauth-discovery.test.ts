@@ -1,8 +1,8 @@
 import { createServer, request, type IncomingHttpHeaders, type Server } from "node:http";
 import { once } from "node:events";
 import { afterEach, describe, expect, it } from "vitest";
-import { OAuthMetadataSchema, OAuthProtectedResourceMetadataSchema } from "@modelcontextprotocol/sdk/shared/auth.js";
-import { checkResourceAllowed } from "@modelcontextprotocol/sdk/shared/auth-utils.js";
+import { checkResourceAllowed } from "@modelcontextprotocol/server";
+import { OAuthMetadataSchema, OAuthProtectedResourceMetadataSchema } from "@modelcontextprotocol/core";
 import { createTeamHub } from "@uberblick/hub/team";
 import { resolveCoreHubConfig } from "@uberblick/hub/config";
 import { parseHubPublicUrl } from "@uberblick/schema/oauth";

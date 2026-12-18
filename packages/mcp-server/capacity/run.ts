@@ -7,9 +7,8 @@ import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { Client, StreamableHTTPClientTransport, SdkHttpError } from "@modelcontextprotocol/client";
+import type { Transport } from "@modelcontextprotocol/client";
 import { DEFAULT_HOST_LIMITS } from "../src/host-capacity.js";
 import { hostGrantHash } from "../src/host-grants.js";
 import { prepareFixture } from "./fixture.js";
@@ -169,7 +168,7 @@ async function connect(origin: string, grant: Grant): Promise<Session> {
 }
 
 async function call(session: Session, name: string, args: Record<string, unknown>) {
-  const result = await session.client.callTool({ name, arguments: args }, undefined, { timeout: 120_000 });
+  const result = await session.client.callTool({ name, arguments: args }, { timeout: 120_000 });
   if (result.isError) throw new Error(`${name}: ${JSON.stringify(result.structuredContent ?? result.content)}`);
   return result.structuredContent as Record<string, unknown>;
 }
@@ -184,7 +183,7 @@ async function ready(session: Session, fixture: Fixture) {
       let result: Record<string, unknown>;
       try { result = await call(session, "search", { query: bucket, limit: 100 }); }
       catch (error) {
-        if (!(error instanceof StreamableHTTPError) || error.code !== 503) throw error;
+        if (!(error instanceof SdkHttpError) || error.status !== 503) throw error;
         if (performance.now() >= end) throw error;
         // Busy-host replies advertise Retry-After: 1; readiness reads are safe to repeat.
         await pause(1000, undefined, { signal: deadline });

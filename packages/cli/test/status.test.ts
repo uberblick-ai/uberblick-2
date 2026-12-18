@@ -1,7 +1,7 @@
 /** The public status report answers whether this project's work reaches the hub. */
 
 import { SYNC_PROTOCOL_VERSION } from "@uberblick/schema/protocol";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import * as mcpServer from "@uberblick/mcp-server";
 import { defaultWorkspaceDatabasePath, resolveMcpConfig } from "@uberblick/mcp-server";
 import { isTagCatalogSeeded, setWorkspaceName, settingsRoom } from "@uberblick/schema";

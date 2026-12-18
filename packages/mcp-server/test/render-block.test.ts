@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import { afterAll, afterEach, expect, it } from "vitest";
 import * as Y from "yjs";
 import { removeTempDirs, startServer, type Rig } from "./helpers.js";

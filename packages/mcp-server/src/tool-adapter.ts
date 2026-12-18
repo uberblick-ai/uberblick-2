@@ -1,4 +1,4 @@
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { Tool } from "./tool-table.js";
 import type { OperationRequest } from "./tools/operation.js";
 import type { ToolContext } from "./tools/context.js";

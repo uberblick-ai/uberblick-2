@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import type { AuthInfo, Transport } from "@modelcontextprotocol/server";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { MCP_SOCKET_TIMEOUT_MS } from "@uberblick/hub/mcp-channel";
 import { isUuid } from "@uberblick/schema";
 import type { CredentialProvider } from "./credential-provider.js";
@@ -43,7 +42,7 @@ export interface HostSession {
   grantId: string;
   workspace: string;
   session: UberblickMcpSession;
-  transport: StreamableHTTPServerTransport;
+  transport: NodeStreamableHTTPServerTransport;
   closed: boolean;
   closing?: Promise<void>;
   streams: Set<() => void>;
@@ -277,7 +276,7 @@ export function createMcpHost(config: McpHostConfig, dependencies: McpHostDepend
     const record: HostSession = {
       grantId: grant.grantId, workspace: grant.workspace, session, closed: false, streams: new Set(),
       runtime: owner, lastActivity: now(), requests: 1, scope: grant.scope.split(" "),
-      transport: new StreamableHTTPServerTransport({
+      transport: new NodeStreamableHTTPServerTransport({
         sessionIdGenerator: randomUUID,
         onsessioninitialized(id) { if (!record.closed) sessions.set(id, record); },
         onsessionclosed() { return closeSession(record); },

@@ -12,8 +12,8 @@
  */
 
 import { mainProcess } from "./process-helpers.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport, getDefaultEnvironment, } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
+import { Client } from "@modelcontextprotocol/client";
 import { afterAll, describe, expect, it } from "vitest";
 import { PACKAGE_ROOT, WORKSPACE, removeTempDirs, startServer, tempDatabasePath, testConfig, waitUntil, } from "./helpers.js";
 

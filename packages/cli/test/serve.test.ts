@@ -12,8 +12,8 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { closeSync, constants, existsSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { Client } from "@modelcontextprotocol/client";
 import { defaultWorkspaceDatabasePath } from "@uberblick/mcp-server";
 import { MirrorStore } from "../../mcp-server/src/store.js";
 import { afterAll, describe, expect, it } from "vitest";

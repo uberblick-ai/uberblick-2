@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { startDeviceSyncHub } from "@uberblick/hub/test-device-sync";
 import { addComment, createAnnotation, getAnnotation } from "@uberblick/schema";
 import { afterEach, describe, expect, it } from "vitest";
