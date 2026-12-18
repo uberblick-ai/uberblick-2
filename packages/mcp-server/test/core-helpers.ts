@@ -46,7 +46,7 @@ export async function startServer(config = testConfig(), store?: MirrorStore): P
       isError: true,
       payload: { error: "schema_validation", message: parsed.error.message },
     };
-    const result = await guarded(tool, context)(parsed.data, { signal: new AbortController().signal });
+    const result = await guarded(tool, context)(parsed.data, { mcpReq: { signal: new AbortController().signal } });
     const content = result.content[0];
     if (content?.type !== "text") throw new Error(`Tool ${name} returned no JSON text`);
     return { isError: result.isError === true, payload: JSON.parse(content.text) };

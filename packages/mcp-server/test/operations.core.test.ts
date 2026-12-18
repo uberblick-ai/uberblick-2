@@ -176,7 +176,7 @@ it.each(["progress-token", 0])("forwards the signal, metadata and %s token throu
     expect(forwarded.progressToken).toBe(progressToken);
     return payload;
   });
-  const answer = await guarded({ ...toolNamed("get_sidebar"), operation }, rig.context)({}, { signal, _meta });
+  const answer = await guarded({ ...toolNamed("get_sidebar"), operation }, rig.context)({}, { mcpReq: { signal, _meta } });
   expect(operation).toHaveBeenCalledWith(rig.context, {}, { signal, _meta, progressToken });
   expect(answer.structuredContent).toEqual(payload);
   expect(answer.content).toEqual([{ type: "text", text: JSON.stringify(payload) }]);

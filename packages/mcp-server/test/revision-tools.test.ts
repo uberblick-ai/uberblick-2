@@ -260,7 +260,7 @@ describe("historical reads through the MCP boundary", () => {
     const work = new ServerWork();
     const call = guarded(tool, createToolContext(replicas, work), false, check);
     const pending = call(name === "name_revision" ? { uuid, name: "Reviewed" } : { uuid, revision },
-      { signal: new AbortController().signal });
+      { mcpReq: { signal: new AbortController().signal } });
     try {
       await waitUntil("the revision request waiting for room admission", () => ready.mock.results.some(result => result.value === false));
       scope = ["docs:read"];

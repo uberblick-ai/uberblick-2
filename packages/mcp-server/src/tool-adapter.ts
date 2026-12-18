@@ -43,8 +43,8 @@ export function guarded(
   context: ToolContext,
   waitForWriteAcknowledgement = false,
   assertWriteScope?: () => void,
-): (args: Record<string, unknown>, extra: Pick<OperationRequest, "signal" | "_meta">) => Promise<CallToolResult> {
-  return async (args, extra) => {
+): (args: Record<string, unknown>, ctx: { mcpReq: Pick<OperationRequest, "signal" | "_meta"> }) => Promise<CallToolResult> {
+  return async (args, ctx) => {
     try {
       return await context.work.run(async () => {
         const acknowledgement = waitForWriteAcknowledgement && tool.writes !== null
@@ -54,6 +54,7 @@ export function guarded(
         let memory: MemoryResult | undefined;
         let isError = false;
         try {
+          const extra = ctx.mcpReq;
           const result = await tool.operation(acknowledgement?.context ?? context, args, {
             signal: extra.signal,
             ...(assertWriteScope === undefined ? {} : { assertWriteScope }),
