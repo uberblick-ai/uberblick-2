@@ -220,12 +220,9 @@ for (const { coarse, width } of [
       await expect(dot).toHaveCSS("pointer-events", "none");
       const geometry = await location.evaluate((element) => {
         const dot = element.querySelector(".ub-hub-problem");
-        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-        const host = walker.nextNode();
+        const host = element.querySelector(".truncate");
         if (dot === null || host === null) throw new Error("e2e: hub host and problem dot are missing");
-        const range = document.createRange();
-        range.selectNodeContents(host);
-        const hostBox = range.getBoundingClientRect();
+        const hostBox = host.getBoundingClientRect();
         const dotBox = dot.getBoundingClientRect();
         return { width: dotBox.width, height: dotBox.height, gap: dotBox.left - hostBox.right,
           centre: Math.abs(dotBox.top + dotBox.height / 2 - hostBox.top - hostBox.height / 2) };

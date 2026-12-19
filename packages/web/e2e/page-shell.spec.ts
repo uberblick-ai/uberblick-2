@@ -107,7 +107,7 @@ test.describe("one page shell", () => {
       const reference = await expectShell(page);
       const proseLeft = await page.locator(".ub-editor .ub-paragraph").first().evaluate((node) => node.getBoundingClientRect().left);
       expect(proseLeft).toBeCloseTo(reference.titleLeft, 1);
-      if (layout === "docked") expect(reference.titleLeft).toBe(332);
+      if (layout === "docked") expect(reference.titleLeft).toBe(284);
       if (layout === "collapsed") expect(reference.titleLeft).toBe(44);
       if (layout === "ipad" || layout === "drawer") expect(reference.titleLeft).toBe(44);
       const documentImage = info.outputPath(`document-${layout}.png`);

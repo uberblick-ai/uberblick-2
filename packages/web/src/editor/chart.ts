@@ -323,7 +323,7 @@ function lineConfigurations(result: ChartReady, colors: CSSStyleDeclaration, pal
     };
     return configuration;
   };
-  return { configurationFor, formatValue };
+  return { configurationFor, formatValue, panelAxisWidth };
 }
 
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: Its length is the node view it returns, which states the exception.
@@ -605,7 +605,9 @@ export function chartBlockView(ydoc: Y.Doc | null): NodeViewRenderer {
         const dark = document.documentElement.dataset.theme === "dark" ||
           (document.documentElement.dataset.theme !== "light" && appearance?.matches === true);
         const palette = dark ? DARK : LIGHT;
-        const { configurationFor, formatValue } = lineConfigurations(result, colors, palette, canvas);
+        const { configurationFor, formatValue, panelAxisWidth } = lineConfigurations(result, colors, palette, canvas);
+        // Chart.js gives a value axis at most half of its panel's width.
+        screen.style.setProperty("--chart-panel-min-width", `${Math.ceil(panelAxisWidth * 2)}px`);
         seriesPanels.forEach((target, index) => {
           const series = result.series[index];
           const latest = series?.points.findLast(point => point.y !== null)?.y;
