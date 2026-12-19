@@ -206,7 +206,7 @@
   /* Cap the reading measure and keep its inset, rail gap and trailing space
      independent of surplus viewport width. */
   --measure: 72ch;
-  --sidebar-width: 18rem;
+  --sidebar-width: 15rem;
   --document-rail-width: 22rem;
   /* The inset plus block gutter balances the rail gap and keeps the touch +
      inside the scrolling pane. */

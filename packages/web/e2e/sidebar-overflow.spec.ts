@@ -1,10 +1,16 @@
 /** Native sidebar geometry and input: clipping an oversized scroller is not a fix. */
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { appendBlock, initDoc, snapshotRevision } from "@uberblick/schema";
+import type { RevisionEntry } from "@uberblick/schema";
+import * as Y from "yjs";
 import { setupHarness } from "./app-helpers.js";
 import { createPinnedDoc } from "./sidebar-helpers.js";
 
-const { harness } = setupHarness({ scope: "test" });
+const { harness } = setupHarness({ scope: "test", accessRole: "admin" });
+const hubLocation = `wss://${"long-hub-location-".repeat(3)}example.test/ws`;
+const workspaceName = "A workspace name long enough to truncate in the narrower sidebar";
 let errors: string[] = [];
 
 test.beforeEach(async ({ page }) => {
@@ -13,7 +19,21 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/account", (route) => route.fulfill({
     json: { state: "signed-in", handle: "a".repeat(39) },
   }));
+  await page.route("**/uberblick-config.json", async (route) => {
+    const config = await (await route.fetch()).json();
+    config.remoteHubUrl = hubLocation;
+    config.servedWorkspaces[harness().workspaceUuid].remoteHubUrl = hubLocation;
+    await route.fulfill({ json: config });
+  });
+  await page.route("**/api/status", async (route) => {
+    const response = await route.fetch();
+    const status = await response.json();
+    status.caughtUp = false;
+    for (const room of Object.values(status.rooms) as { hubAcked: boolean }[]) room.hubAcked = false;
+    await route.fulfill({ response, json: status });
+  });
   await page.goto(harness().appUrl);
+  await openSidebar(page);
   await expect(page.locator(".ub-document-sidebar")).toBeVisible();
 });
 
@@ -38,11 +58,50 @@ async function openSidebar(page: Page, settings = false): Promise<void> {
 }
 
 async function settleSidebar(page: Page): Promise<void> {
+  await page.evaluate(() => document.fonts.ready);
   await page.locator(".ub-body").evaluate(async (body) => {
     await Promise.all(body.getAnimations({ subtree: true }).map((animation) =>
       animation.finished.catch(() => undefined),
     ));
   });
+}
+
+async function expectSidebarWidth(page: Page): Promise<void> {
+  await settleSidebar(page);
+  const viewport = page.viewportSize()?.width ?? 1280;
+  const frame = viewport >= 1280 ? page.locator(".ub-list") : page.getByRole("dialog", { name: "Sidebar", exact: true });
+  expect((await frame.boundingBox())?.width).toBeCloseTo(Math.min(240, viewport * 0.85), 1);
+  if (viewport >= 1280) {
+    expect((await page.locator(".ub-pane:not([inert])").boundingBox())?.x).toBe(240);
+  }
+}
+
+async function expectEllipsis(labels: Locator): Promise<void> {
+  expect(await labels.count()).toBeGreaterThan(0);
+  for (const label of await labels.all()) {
+    const geometry = await label.evaluate((node) => ({
+      overflow: getComputedStyle(node).textOverflow,
+      overflowX: getComputedStyle(node).overflowX,
+      whiteSpace: getComputedStyle(node).whiteSpace,
+      clipped: node.scrollWidth > node.clientWidth,
+    }));
+    expect(geometry).toEqual({ overflow: "ellipsis", overflowX: "hidden", whiteSpace: "nowrap", clipped: true });
+  }
+}
+
+async function expectControlsFit(controls: Locator): Promise<void> {
+  expect(await controls.count()).toBeGreaterThan(0);
+  const outside = await controls.evaluateAll((elements) => elements.filter((element) => {
+    const box = element.getBoundingClientRect();
+    const bounds = element.closest(".ub-list")?.getBoundingClientRect();
+    return bounds === undefined || box.left < bounds.left || box.right > bounds.right;
+  }).map((element) => element.getAttribute("aria-label") ?? element.textContent));
+  expect(outside).toEqual([]);
+  if (await controls.page().evaluate(() => matchMedia("(any-pointer: coarse)").matches)) {
+    for (const height of await controls.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().height))) {
+      expect(height).toBeGreaterThanOrEqual(44);
+    }
+  }
 }
 
 async function expectHorizontalFit(page: Page): Promise<void> {
@@ -166,12 +225,13 @@ async function addGroup(page: Page, name: string): Promise<void> {
   const field = page.getByRole("textbox", { name: "Group name" });
   await expect(field).toBeFocused();
   await expectHorizontalFit(page);
+  await expectControlsFit(field);
   await field.fill(name);
   await field.press("Enter");
   await expect(page.locator(".ub-group-label").filter({ hasText: name })).toBeVisible();
 }
 
-test("empty and long-label sidebars fit narrow and docked layouts in both modes", async ({ page }) => {
+test("empty and long-label sidebars fit narrow and docked layouts in both modes", { tag: "@webkit-touch" }, async ({ page, browserName }) => {
   for (const content of ["empty", "long labels"]) {
     if (content === "long labels") {
       await page.setViewportSize({ width: 1280, height: 832 });
@@ -180,6 +240,10 @@ test("empty and long-label sidebars fit narrow and docked layouts in both modes"
       for (let index = 0; index < 14; index += 1) await createPinnedDoc(page, `Frame document ${index}`);
       await addGroup(page, "A group name long enough to truncate within its heading ".repeat(3));
       await addGroup(page, "unbreakablegroup".repeat(25));
+      await page.getByRole("button", { name: "Workspace settings", exact: true }).click();
+      await page.getByLabel("Name", { exact: true }).fill(workspaceName);
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.locator(".ub-settings-back").click();
     }
     for (const [scheme, width] of [["light", 810], ["dark", 810], ["light", 1280], ["dark", 1280]] as const) {
       await test.step(`${content} at ${width}px in ${scheme}`, async () => {
@@ -188,9 +252,19 @@ test("empty and long-label sidebars fit narrow and docked layouts in both modes"
         await openSidebar(page);
         await expect(page.getByTestId("account-menu")).toContainText(`@${"a".repeat(39)}`);
         await settleSidebar(page);
+        await expectSidebarWidth(page);
         const workspace = activePane(page).locator(".ub-workspace");
-        await expect(workspace.locator(".ub-workspace-name")).toHaveText("Unnamed workspace");
-        await expect(workspace.locator(".ub-workspace-location")).toHaveText(new URL(harness().hubUrl).host);
+        await expect(workspace.locator(".ub-workspace-name")).toHaveText(content === "empty" ? "Unnamed workspace" : workspaceName);
+        await expect(workspace.locator(".ub-workspace-location")).toHaveText(new URL(hubLocation).host);
+        await expect(workspace.locator(".ub-hub-problem")).toBeVisible();
+        await expectEllipsis(workspace.locator(".ub-workspace-location > span:first-child"));
+        if (content === "long labels") {
+          await expectEllipsis(workspace.locator(".ub-workspace-name"));
+          await expectEllipsis(activePane(page).locator(".ub-group-label").filter({ hasText: /(?:truncate|unbreakablegroup)/ }));
+          const pinned = activePane(page).locator(".ub-pin-row > button:first-child").first();
+          await expect(pinned).toHaveAttribute("title", "A document title long enough to truncate within its sidebar row ".repeat(3));
+          await expectEllipsis(pinned.locator(".ub-pin-title"));
+        }
         const lines = await workspace.evaluate((button) => {
           const name = button.querySelector(".ub-workspace-name")?.getBoundingClientRect();
           const location = button.querySelector(".ub-workspace-location")?.getBoundingClientRect();
@@ -200,8 +274,13 @@ test("empty and long-label sidebars fit narrow and docked layouts in both modes"
         expect(lines.nameBottom).toBeLessThanOrEqual(lines.locationTop);
         expect(lines.nameLeft).toBe(lines.locationLeft);
         await expectHorizontalFit(page);
+        await expectControlsFit(activePane(page).locator(".ub-sidebar-create > button, .ub-nav button, .ub-group-rename"));
+        for (const button of await activePane(page).locator(".ub-sidebar-create > button").all()) {
+          expect(await button.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+        }
         await expectFixedFrame(page, content === "long labels");
-        await horizontalWheel(page);
+        // Playwright's mobile WebKit has no mouse-wheel API.
+        if (browserName !== "webkit") await horizontalWheel(page);
         const pane = activePane(page);
         // The header, rows and hover-revealed group actions must fit as
         // boxes, rather than becoming invisible under an overflow rule.
@@ -223,8 +302,9 @@ test("empty and long-label sidebars fit narrow and docked layouts in both modes"
         await openSidebar(page, true);
         await expect(page.locator(".ub-list")).toHaveAttribute("data-mode", "settings");
         await settleSidebar(page);
+        await expectSidebarWidth(page);
         await expectFixedFrame(page);
-        await horizontalWheel(page);
+        if (browserName !== "webkit") await horizontalWheel(page);
         await page.locator(".ub-settings-back").click();
         await openSidebar(page);
         await settleSidebar(page);
@@ -253,6 +333,52 @@ test("empty and long-label sidebars fit narrow and docked layouts in both modes"
     await settleSidebar(page);
     await expect(hide).toBeFocused();
     await expectHorizontalFit(page);
+  }
+});
+
+test("history controls and revision rows fit the narrower drawer and docked sidebar", { tag: "@webkit-touch" }, async ({ page, browserName }) => {
+  const uuid = randomUUID();
+  const title = "A history document title long enough to truncate in the sidebar";
+  const document = new Y.Doc();
+  let state: string;
+  try {
+    initDoc(document, { uuid, title });
+    appendBlock(document, { type: "paragraph", text: "Historical content" });
+    await harness().seedDocument(document);
+    state = Buffer.from(snapshotRevision(document).state).toString("base64");
+  } finally { document.destroy(); }
+  const revisions: RevisionEntry[] = [
+    { id: randomUUID(), author: { githubUsername: "a".repeat(39), surface: { kind: "browser", name: "Browser" } }, startedAt: 3_600_000, endedAt: null },
+    { id: randomUUID(), author: null, startedAt: 3_500_000, endedAt: 3_600_000 },
+    { id: randomUUID(), author: null, startedAt: null, endedAt: 1_000,
+      name: { text: "A named revision long enough to truncate in the sidebar", namer: null, namedAt: 1_000, canManage: true } },
+  ];
+  const history = { complete: true, lastRefresh: new Date().toISOString(), refreshFailed: false,
+    offline: false, newestDownloadedRevision: revisions[0]?.id };
+  await page.route("**/api/revisions?**", (route) => route.fulfill({ json: {
+    history, ...(new URL(route.request().url()).searchParams.has("revision") ? { state } : { revisions }),
+  } }));
+  await page.goto(new URL(`/${harness().workspace}/${uuid}`, harness().appUrl).href);
+  await page.getByRole("group", { name: "Document history", exact: true }).getByRole("button", { name: "Previous revision", exact: true }).click();
+  for (const width of [810, 1280]) {
+    await page.setViewportSize({ width, height: 832 });
+    await openSidebar(page);
+    const pane = activePane(page);
+    await expect(pane).toHaveClass(/ub-history-sidebar/);
+    await expect(pane.locator(".ub-history-session-entry")).toHaveCount(1);
+    await expectSidebarWidth(page);
+    await expectHorizontalFit(page);
+    await expectFixedFrame(page);
+    if (browserName !== "webkit") await horizontalWheel(page);
+    const expand = pane.getByRole("button", { name: "Expand session", exact: true });
+    if (await expand.count() > 0) await expand.click();
+    await expect(pane.locator(".ub-history-entry")).toHaveCount(4);
+    await expectControlsFit(pane.locator(".ub-history-back, .ub-history-filter button, .ub-history-comparison-view button, .ub-history-collapse, .ub-history-entry, .ub-history-since"));
+    await expectEllipsis(pane.locator(".ub-history-name > .truncate"));
+    await pane.getByRole("button", { name: "Named", exact: true }).click();
+    await expect(pane.locator(".ub-history-entry")).toHaveCount(1);
+    await expectControlsFit(pane.locator(".ub-history-since"));
+    await pane.getByRole("button", { name: "All", exact: true }).click();
   }
 });
 
