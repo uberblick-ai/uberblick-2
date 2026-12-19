@@ -2008,7 +2008,7 @@ test.describe("document history through ub open", () => {
       await page.emulateMedia({ colorScheme: scheme });
       const geometry = await header.locator(".ub-revision-heading").evaluate(heading => {
         const title = heading.querySelector(".ub-revision-title-text:not([aria-hidden])");
-        const button = heading.querySelector("button");
+        const button = heading.querySelector(".ub-revision-restore");
         const label = button?.querySelector("span");
         if (title === null || button === null || label == null) throw new Error("Revision title and restore must be shown");
         const titleBox = title.getBoundingClientRect();

@@ -55,7 +55,10 @@ async function peer(room: string): Promise<{ doc: Y.Doc; close(): void }> {
 
 async function deletedPage(page: Page): Promise<void> {
   await expect(page.locator(".ub-document-pane")).toHaveText("This document was deleted.");
-  await expect(page.locator(".ub-document-pane button, .ub-editor, .ub-archived-banner, .ub-thread")).toHaveCount(0);
+  const navigation = page.locator(".ub-document-pane button");
+  await expect(navigation).toHaveCount(1);
+  await expect(navigation).toHaveAccessibleName(/^(Show|Hide) document list$/);
+  await expect(page.locator(".ub-editor, .ub-archived-banner, .ub-thread")).toHaveCount(0);
 }
 
 async function calmBanner(page: Page, touch: boolean): Promise<void> {

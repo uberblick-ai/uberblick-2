@@ -157,13 +157,18 @@ test.describe("one page shell", () => {
     const contextOptions = { ...(touch ? devices["iPad (gen 7)"] : { viewport: { width: 1440, height: 900 } }), reducedMotion: "reduce" as const };
     const referencePage = await openApp(browser, `/${harness().workspace}/${documentUuid}`, { contextOptions, readySelector: ".ub-editor .ProseMirror" });
     const reference = await expectShell(referencePage);
-    for (const [suffix, loading] of [["devices", "Reading devices from the hub…"], ["hub-admins", "Reading from the hub…"], ["hub-workspaces", "Reading from the hub…"]] as const) {
+    for (const [suffix, loading] of [["permissions", "Reading workspace permissions…"], ["devices", "Reading devices from the hub…"], ["hub-admins", "Reading from the hub…"], ["hub-workspaces", "Reading from the hub…"]] as const) {
       const pending: Route[] = [];
-      const page = await openApp(browser, `/${harness().workspace}/settings/${suffix}`, {
+      let permissionsReady = false;
+      const page = await openApp(browser, `/${harness().workspace}/settings${suffix === "permissions" ? "" : `/${suffix}`}`, {
         contextOptions,
         beforeNavigate: async (target) => {
           await target.route("**/api/access", (route) => {
             const action = route.request().postDataJSON() as { operation: string };
+            if (suffix === "permissions") {
+              if (!permissionsReady && action.operation === "own-role") { pending.push(route); return; }
+              return route.continue();
+            }
             if (action.operation === "own-hub-role" || action.operation === "own-role" || action.operation === "list-member-usernames" ||
               (suffix !== "devices" && action.operation === "list-devices")) return route.continue();
             pending.push(route);
@@ -171,6 +176,26 @@ test.describe("one page shell", () => {
         },
       });
       await expect(page.getByText(loading, { exact: true })).toBeVisible();
+      if (suffix === "permissions") {
+        const notice = await page.getByText(loading, { exact: true }).boundingBox();
+        const toggle = page.locator(".ub-pane-sidebar-toggle");
+        const target = await toggle.boundingBox();
+        if (notice === null || target === null) throw new Error("e2e: loading Settings needs its first-row toggle");
+        expect(notice.x).toBeCloseTo(reference.contentLeft, 1);
+        expect(target.x + target.width).toBeLessThanOrEqual(notice.x);
+        expect(notice.y).toBeLessThan(target.y + target.height);
+        expect(await toggle.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+        })).toBe(true);
+        await expect.poll(() => pending.length).toBeGreaterThan(0);
+        permissionsReady = true;
+        for (const route of pending) await route.fulfill({ json: { status: "ok", role: "admin", hub: null } });
+        await expect(page.getByRole("heading", { name: "General", exact: true })).toBeVisible();
+        await expectShell(page, reference);
+        await page.context().close();
+        continue;
+      }
       await expectShell(page, reference);
       await expect.poll(() => pending.length).toBe(1);
       for (const route of pending) await route.fulfill({ json: { status: "hub-down", hub: null } });

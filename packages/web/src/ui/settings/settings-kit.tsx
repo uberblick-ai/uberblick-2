@@ -14,7 +14,7 @@ export const ROW_ACTION = "min-h-8 rounded-(--radius-sm) border-0 bg-transparent
 export function SettingsPage({ title, note, noteRole, gap, children }: {
   title?: string; note?: string | null | undefined; noteRole?: "status" | "alert"; gap?: "gap-4" | "gap-6"; children: ReactNode;
 }): ReactElement {
-  const heading = <div className="ub-pane-first-row ub-pane-title-row">
+  const heading = <div className={`ub-pane-first-row ${title === undefined ? "ub-pane-notice-row" : "ub-pane-title-row"}`}>
     <PaneSidebarToggle />
     {title !== undefined && <h1 id="ub-settings-title" className="ub-title">{title}</h1>}
   </div>;
