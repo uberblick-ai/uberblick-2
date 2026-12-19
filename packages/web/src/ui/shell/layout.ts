@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { Dispatch, RefCallback, RefObject, SetStateAction } from "react";
 import { useStoredFlag } from "../hooks.js";
 
 /** Sidebar preference, persisted per browser. */
@@ -10,7 +10,7 @@ const NARROW_LAYOUT_QUERY = "(width < 80rem)";
 export interface ShellLayout {
   sidebarOpen: boolean;
   setSidebarOpen: Dispatch<SetStateAction<boolean>>;
-  sidebarToggle: RefObject<HTMLButtonElement | null>;
+  sidebarToggle: RefCallback<HTMLButtonElement>;
   sidebarContainer: RefObject<HTMLElement | null>;
   narrowLayout: boolean;
   closeSidebarDrawer(returnFocus?: HTMLElement | null): void;
@@ -46,7 +46,17 @@ function useNarrowLayout(beforeChange: (narrow: boolean) => void): boolean {
 
 export function useShellLayout(settings: boolean): ShellLayout {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const sidebarToggle = useRef<HTMLButtonElement | null>(null);
+  const sidebarToggleElement = useRef<HTMLButtonElement | null>(null);
+  const focusedToggle = useRef(false);
+  const sidebarToggle = useCallback((element: HTMLButtonElement | null) => {
+    // Loading panes can replace their row; keep focus on its successor.
+    if (element === null) focusedToggle.current = sidebarToggleElement.current === document.activeElement;
+    sidebarToggleElement.current = element;
+    if (element !== null && focusedToggle.current) {
+      focusedToggle.current = false;
+      element.focus({ preventScroll: true });
+    }
+  }, []);
   const sidebarContainer = useRef<HTMLElement | null>(null);
   const drawerReturnFocus = useRef<HTMLElement | null>(null);
   const focusAfterNarrowing = useRef(false);
@@ -58,7 +68,7 @@ export function useShellLayout(settings: boolean): ShellLayout {
   useEffect(() => {
     if (!narrowLayout || !focusAfterNarrowing.current) return;
     focusAfterNarrowing.current = false;
-    sidebarToggle.current?.focus();
+    sidebarToggleElement.current?.focus();
   }, [narrowLayout]);
   // Navigation shares this callback with editor links; keep it stable across drawer changes.
   const closeSidebarDrawer = useCallback((returnFocus: HTMLElement | null = null) => {
@@ -72,11 +82,11 @@ export function useShellLayout(settings: boolean): ShellLayout {
   useEffect(() => {
     if (previousCollapsed.current === collapsed) return;
     previousCollapsed.current = collapsed;
-    if (!narrowLayout) sidebarToggle.current?.focus();
+    if (!narrowLayout) sidebarToggleElement.current?.focus();
   }, [collapsed, narrowLayout]);
   const restoreSidebarFocus = useCallback((event: Event) => {
     event.preventDefault();
-    const target = drawerReturnFocus.current ?? sidebarToggle.current;
+    const target = drawerReturnFocus.current ?? sidebarToggleElement.current;
     drawerReturnFocus.current = null;
     target?.focus();
   }, []);

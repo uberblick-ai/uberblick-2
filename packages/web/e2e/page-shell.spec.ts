@@ -152,7 +152,7 @@ test.describe("one page shell", () => {
     }
   });
 
-  test("loading and unavailable Settings retain the document frame", { tag: "@webkit" }, async ({ browser }, info) => {
+  test("loading and unavailable routes retain the document frame and toggle focus", { tag: "@webkit" }, async ({ browser }, info) => {
     const touch = info.project.use.hasTouch === true;
     const contextOptions = { ...(touch ? devices["iPad (gen 7)"] : { viewport: { width: 1440, height: 900 } }), reducedMotion: "reduce" as const };
     const referencePage = await openApp(browser, `/${harness().workspace}/${documentUuid}`, { contextOptions, readySelector: ".ub-editor .ProseMirror" });
@@ -203,7 +203,7 @@ test.describe("one page shell", () => {
       await expectShell(page, reference);
       await page.context().close();
     }
-    for (const suffix of ["all", "settings/tags"]) {
+    for (const suffix of ["all", "settings/tags", documentUuid]) {
       const replies: Array<() => void> = [];
       let hold = true;
       const waiting = await openApp(browser, `/${harness().workspace}/${suffix}`, {
@@ -215,6 +215,27 @@ test.describe("one page shell", () => {
           });
         },
       });
+      if (suffix === documentUuid) {
+        const toggle = waiting.locator(".ub-pane-sidebar-toggle");
+        await expect(toggle).toBeVisible();
+        await expect(waiting.locator(".ub-editor .ProseMirror")).toHaveCount(0);
+        await expect.poll(() => replies.length).toBeGreaterThan(0);
+        await toggle.evaluate((button) => { button.dataset.waitingToggle = "true"; });
+        await activateControl(toggle);
+        if (touch) {
+          await expect(waiting.getByRole("dialog", { name: "Sidebar", exact: true })).toBeVisible();
+          await waiting.keyboard.press("Escape");
+        }
+        await expect(toggle).toBeFocused();
+        hold = false;
+        for (const send of replies.splice(0)) send();
+        await expect(waiting.locator(".ub-editor .ProseMirror")).toBeVisible();
+        await expect(toggle).not.toHaveAttribute("data-waiting-toggle", "true");
+        await expect(toggle).toBeFocused();
+        await expectShell(waiting);
+        await waiting.context().close();
+        continue;
+      }
       let searchTop: number | undefined;
       if (suffix === "all") {
         await expect(waiting.getByRole("tab", { name: /^Documents/ })).toBeVisible();
