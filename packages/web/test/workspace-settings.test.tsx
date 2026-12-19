@@ -1048,7 +1048,8 @@ async function selectAccess(host: HTMLElement, label: string, value: AccessRole)
 it("shows the role under the title and uses named member controls without a refresh or save step", async () => {
   accessHub(); const host = await mountAccess();
   const title = within(host).getByRole("heading", { level: 1, name: "Members" });
-  expect(title.nextElementSibling?.textContent).toBe("You are an admin of this workspace.");
+  const roleNote = within(host).getByText("You are an admin of this workspace.");
+  expect(title.compareDocumentPosition(roleNote) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(host).getByRole("heading", { level: 2, name: "Add a member" })).toBeTruthy();
   const members = within(host).getByRole("table", { name: "Members" });
   expect(within(members).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Account", "Role", "Actions"]);

@@ -114,7 +114,7 @@ export function HistorySidebar({ history, title, onNow = history.now }: {
   const cacheMessage = historyCacheMessage(history);
   return (
     <>
-      <SidebarHeader className="pr-12 [@media(any-pointer:coarse)]:pr-15 pb-1">
+      <SidebarHeader className="pb-1">
         <Button variant="plain" size="custom"
           type="button"
           className="ub-history-back flex min-h-8.5 w-full items-center gap-2 rounded-(--radius-sm) border border-transparent px-2 py-1.5 text-left ub-type-ui text-(--sidebar-row-foreground) hover:bg-(--sidebar-accent) hover:text-sidebar-foreground"
@@ -124,7 +124,6 @@ export function HistorySidebar({ history, title, onNow = history.now }: {
           Back to now
         </Button>
       </SidebarHeader>
-      {/* Below the sidebar's own close control, so these use its full width. */}
       <div className="flex min-w-0 shrink-0 flex-col gap-1 px-2 pb-2">
         <div className="min-w-0 px-2">
           <h2 className="m-0 ub-type-ui font-semibold text-sidebar-foreground">History</h2>

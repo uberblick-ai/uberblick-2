@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { AccessAction, AccessAnswer } from "../../shell/workspace-access.js";
 import { Button } from "../shadcn/button.js";
+import { PaneSidebarToggle } from "../shell/PaneSidebarToggle.js";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger } from "../shadcn/alert-dialog.js";
 
 export const CELL = "border-b border-(--border) px-2 py-3 text-left";
@@ -13,7 +14,10 @@ export const ROW_ACTION = "min-h-8 rounded-(--radius-sm) border-0 bg-transparent
 export function SettingsPage({ title, note, noteRole, gap, children }: {
   title?: string; note?: string | null | undefined; noteRole?: "status" | "alert"; gap?: "gap-4" | "gap-6"; children: ReactNode;
 }): ReactElement {
-  const heading = title === undefined ? null : <h1 id="ub-settings-title" className="ub-title">{title}</h1>;
+  const heading = <div className="ub-pane-first-row ub-pane-title-row">
+    <PaneSidebarToggle />
+    {title !== undefined && <h1 id="ub-settings-title" className="ub-title">{title}</h1>}
+  </div>;
   return <section className="ub-pane ub-page-pane" data-settings-page aria-labelledby={title === undefined ? undefined : "ub-settings-title"}>
     <div className={gap === undefined ? "ub-column" : `ub-column ${gap}`}>
       {note === undefined ? heading : <div className="ub-page-header">

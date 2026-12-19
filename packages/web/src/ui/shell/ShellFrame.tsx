@@ -4,6 +4,7 @@ import { REPLICA_UNAVAILABLE_DETAIL, ReboundNotice, UpdateNotice } from "./Shell
 import { ShellSidebar } from "./ShellSidebar.js";
 import { ShellContent } from "./ShellContent.js";
 import { ShellThreads } from "./ShellThreads.js";
+import { PaneSidebarToggleProvider } from "./PaneSidebarToggle.js";
 import type { AppShell } from "./use-app-shell.js";
 
 export function ShellFrame({ shell }: { shell: AppShell }) {
@@ -34,9 +35,11 @@ export function ShellFrame({ shell }: { shell: AppShell }) {
         className="ub-body"
         data-sidebar-collapsed={sidebarHidden}
       >
-        <ShellSidebar shell={shell} />
-        <ShellContent shell={shell} />
-        <ShellThreads shell={shell} />
+        <PaneSidebarToggleProvider layout={shell.layout}>
+          <ShellSidebar shell={shell} />
+          <ShellContent shell={shell} />
+          <ShellThreads shell={shell} />
+        </PaneSidebarToggleProvider>
       </SidebarProvider>
     </main>
   );

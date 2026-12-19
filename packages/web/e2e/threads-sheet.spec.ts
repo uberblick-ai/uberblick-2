@@ -35,7 +35,7 @@ async function selectParagraph(paragraph: ReturnType<Page["locator"]>): Promise<
   });
 }
 
-test("a document keeps its threads column before and after the first comment", async ({ page }) => {
+test("a document keeps its threads column and puts narrow Comments at the first row's right end", { tag: "@webkit" }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1400, height: 800 });
   await openDocument(page);
@@ -54,6 +54,34 @@ test("a document keeps its threads column before and after the first comment", a
   await expect(page.locator(".ub-thread")).toHaveCount(1);
   expect(await column.boundingBox()).toEqual(columnBefore);
   expect(await prose.boundingBox()).toEqual(proseBefore);
+  await page.setViewportSize({ width: 810, height: 1180 });
+  const sheet = page.getByRole("dialog", { name: "Comments", exact: true });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "Close comments", exact: true }).click();
+  const comments = page.locator(".ub-pane-threads-toggle");
+  await expect(comments).toHaveText("Comments 1");
+  const geometry = await comments.evaluate((button) => {
+    const row = button.closest(".ub-pane-first-row");
+    const sidebar = row?.querySelector(".ub-pane-sidebar-toggle");
+    const actions = row?.querySelector(".ub-document-controls");
+    const title = document.querySelector(".ub-title");
+    const pane = document.querySelector(".ub-pane");
+    if (!row || !sidebar || !actions || !title || !pane) throw new Error("e2e: incomplete document first row");
+    const r = row.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    const s = sidebar.getBoundingClientRect();
+    const a = actions.getBoundingClientRect();
+    return { row: r.toJSON(), button: b.toJSON(), sidebar: s.toJSON(), actions: a.toJSON(),
+      titleTop: title.getBoundingClientRect().top, paneTop: pane.getBoundingClientRect().top,
+      reached: button.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) };
+  });
+  expect(geometry.paneTop).toBe(0);
+  expect(geometry.button.top + geometry.button.height / 2).toBeCloseTo(geometry.row.top + geometry.row.height / 2, 1);
+  expect(geometry.button.right).toBeCloseTo(geometry.row.right, 1);
+  expect(geometry.sidebar.top + geometry.sidebar.height / 2).toBeCloseTo(geometry.button.top + geometry.button.height / 2, 1);
+  expect(geometry.actions.right).toBeLessThanOrEqual(geometry.button.left);
+  expect(geometry.button.bottom).toBeLessThanOrEqual(geometry.titleTop);
+  expect(geometry.reached).toBe(true);
 });
 
 test("Escape cancels only the edit in the drawer and closing preserves an unsent edit", { tag: "@webkit" }, async ({ browser }) => {

@@ -279,7 +279,7 @@
   content: "";
   position: absolute;
   inset-block: 0;
-  inset-inline: calc(-1 * var(--block-gutter)) calc(-1 * var(--document-rail-gap));
+  inset-inline: calc(-1 * (var(--pane-document-inset) + var(--block-gutter))) calc(-1 * var(--document-rail-gap));
   z-index: -1;
   background: inherit;
   pointer-events: none;
@@ -1119,6 +1119,27 @@ body {
   margin-inline: 0;
 }
 
+/* The first row owns its toggle, including when that row scrolls away. The
+   pane inset and block gutter reserve its target without moving the text. */
+.ub-pane-first-row {
+  position: relative;
+  min-height: 2.75rem;
+}
+
+.ub-pane-sidebar-toggle {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  transform: translateY(-50%);
+  width: calc(var(--pane-document-inset) + var(--block-gutter));
+  justify-content: center;
+}
+
+.ub-pane-title-row { margin-bottom: var(--page-title-gap); }
+/* Notices keep their existing content flow while navigation remains usable. */
+.ub-pane-notice-row { min-height: 0; }
+.ub-pane-notice-row > .ub-pane-sidebar-toggle { top: 0; transform: none; }
+
 /* Side by side, the comparison takes its own width, up to about 1200px. */
 .ub-revision-split-pane {
   flex: 1 1 calc(var(--pane-document-inset) + 1200px);
@@ -1276,6 +1297,8 @@ textarea.ub-title {
   outline: none;
   border-bottom-color: var(--ring);
 }
+
+.ub-pane-title-row > .ub-title { margin-bottom: 0; }
 
 /* Small identity initials and overflow counts keep their heavier UI weight. */
 .ub-avatar {

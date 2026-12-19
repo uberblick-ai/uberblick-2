@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ReactElement, ReactNode, Ref, RefObject } from "react";
+import type { ReactElement, ReactNode, RefObject } from "react";
 import type * as Y from "yjs";
 import {
   createGroup,
@@ -79,8 +79,7 @@ export function togglePin(sidebarDoc: Y.Doc, uuid: string): void {
 type SidebarProps = {
   /** Keep the shell mounted for movement while retiring its interactions. */
   collapsed?: boolean;
-  /** The pane-boundary control that hides this sidebar. */
-  collapseButtonRef?: Ref<HTMLButtonElement>;
+  containerRef?: RefObject<HTMLElement | null>;
   collapseLabel: string;
   onCollapse: () => void;
   /** The directory room: its sync state, and whether a document can be created. */
@@ -126,7 +125,8 @@ type SidebarProps = {
 };
 
 export function Sidebar(props: SidebarProps): ReactElement {
-  const sidebarRoot = useRef<HTMLElement | null>(null);
+  const localSidebarRoot = useRef<HTMLElement | null>(null);
+  const sidebarRoot = props.containerRef ?? localSidebarRoot;
   const dragging = useRef(false);
   const onDraggingChange = useCallback((active: boolean) => {
     dragging.current = active;
@@ -163,7 +163,6 @@ function SidebarContent({
   sidebarRoot,
   onDraggingChange,
   collapsed = false,
-  collapseButtonRef,
   collapseLabel,
   onCollapse,
   connection,
@@ -276,8 +275,7 @@ function SidebarContent({
 
   return (
     <>
-      <Button variant="plain" size="custom"
-        ref={collapseButtonRef}
+      {drawer && <Button variant="plain" size="custom"
         type="button"
         className={`${SIDEBAR_TOGGLE_CLASSES} ub-sidebar-toggle ub-sidebar-hide top-2 right-2 border-transparent bg-(--sidebar-accent) text-sidebar-foreground`}
         aria-expanded="true"
@@ -285,8 +283,8 @@ function SidebarContent({
         title={collapseLabel}
         onClick={onCollapse}
       >
-        {drawer ? "×" : "«"}
-      </Button>
+        ×
+      </Button>}
       <SidebarDragProvider
         connection={sidebar}
         directory={connection?.ydoc ?? null}
@@ -301,7 +299,7 @@ function SidebarContent({
           aria-hidden={settingsOpen || historyOpen || collapsed}
           inert={settingsOpen || historyOpen || collapsed}
         >
-          <SidebarHeader className="pr-12 [@media(any-pointer:coarse)]:pr-15">
+          <SidebarHeader>
             <WorkspaceSwitcher
               workspaces={workspaces}
               current={workspace}
@@ -483,7 +481,7 @@ function SettingsNavigation({
       aria-hidden={!active}
       inert={!active}
     >
-      <SidebarHeader className="pr-12 [@media(any-pointer:coarse)]:pr-15">
+      <SidebarHeader>
         <Button variant="plain" size="custom"
           type="button"
           className="ub-settings-back flex min-h-8.5 w-full items-center gap-2 rounded-(--radius-sm) border border-transparent px-2 py-1.5 text-left ub-type-ui text-(--sidebar-row-foreground) hover:bg-(--sidebar-accent) hover:text-sidebar-foreground"

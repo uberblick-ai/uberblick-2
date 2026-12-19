@@ -694,7 +694,8 @@ describe("a permanently deleted document address", () => {
 
     expect(host.querySelector(".ub-document-pane")?.textContent).toBe("This document was deleted.");
     expect(acquiredRooms).not.toContain(roomForDoc(WORKSPACE, ONE));
-    expect(host.querySelector(".ub-document-pane button")).toBeNull();
+    expect([...host.querySelectorAll(".ub-document-pane button")].map((button) => button.getAttribute("aria-label")))
+      .toEqual(["Hide document list"]);
     expect(within(host).queryByRole("textbox", { name: "Document content" })).toBeNull();
     expect(within(host).queryByRole("region", { name: "Comments" })).toBeNull();
   });
@@ -720,7 +721,8 @@ describe("a permanently deleted document address", () => {
     });
 
     expect(host.querySelector(".ub-document-pane")?.textContent).toBe("This document was deleted.");
-    expect(host.querySelector(".ub-document-pane button")).toBeNull();
+    expect([...host.querySelectorAll(".ub-document-pane button")].map((button) => button.getAttribute("aria-label")))
+      .toEqual(["Hide document list"]);
     expect(within(host).queryByRole("textbox", { name: "Document content" })).toBeNull();
     expect(within(host).queryByRole("region", { name: "Comments" })).toBeNull();
     expect(host.textContent).not.toContain("Content that must disappear");

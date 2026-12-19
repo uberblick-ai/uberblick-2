@@ -2892,7 +2892,7 @@ for (const scheme of ["light"] as const) {
       for (const selector of [".ub-sync-toggle", ".ub-doc-rev"]) {
         await check(page.locator(selector));
       }
-      for (const actions of await page.getByRole("button", { name: "Copy link", exact: true }).or(page.getByRole("button", { name: "Document actions", exact: true })).all()) {
+      for (const actions of await page.getByRole("button", { name: "Copy link", exact: true }).or(page.getByRole("button", { name: "Document actions", exact: true })).or(page.locator(".ub-pane-sidebar-toggle")).all()) {
         await check(actions, actions.locator(".ub-actions-face"));
       }
       await check(page.getByRole("button", { name: /^Edit tags:/ }), page.locator(".ub-tag-chevron"));
@@ -2932,7 +2932,7 @@ for (const scheme of ["light"] as const) {
     await contrastDocument(page, scheme, async () => {
       expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(true);
       await page.addStyleTag({ content: "* { transition: none !important; }" });
-      for (const control of await page.locator(".ub-sync-toggle, .ub-doc-rev, .ub-tag-chevron").or(page.getByRole("button", { name: "Copy link", exact: true })).or(page.getByRole("button", { name: "Document actions", exact: true })).all()) {
+      for (const control of await page.locator(".ub-sync-toggle, .ub-doc-rev, .ub-tag-chevron, .ub-pane-sidebar-toggle").or(page.getByRole("button", { name: "Copy link", exact: true })).or(page.getByRole("button", { name: "Document actions", exact: true })).all()) {
         await page.mouse.move(1399, 999);
         const before = await controlPaint(control);
         await control.hover();
@@ -2945,9 +2945,31 @@ for (const scheme of ["light"] as const) {
       const copy = page.getByRole("button", { name: "Copy link", exact: true });
       const copyFace = copy.locator(".ub-actions-face");
       expect(await controlPaint(copyFace)).toEqual(restingFace);
+      const sidebarToggle = page.locator(".ub-pane-sidebar-toggle");
+      const sidebarFace = sidebarToggle.locator(".ub-actions-face");
+      expect(await controlPaint(sidebarFace)).toEqual(restingFace);
+      await expect(sidebarToggle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(sidebarToggle).toHaveCSS("border-width", "0px");
+      const panel = await sidebarToggle.locator("svg").evaluate((icon) => {
+        const outer = icon.querySelector("rect")?.getBBox();
+        const divider = icon.querySelector("path")?.getBBox();
+        return { width: icon.getBoundingClientRect().width, height: icon.getBoundingClientRect().height,
+          outer: outer === undefined ? null : { left: outer.x, top: outer.y, width: outer.width, height: outer.height },
+          divider: divider === undefined ? null : { left: divider.x, top: divider.y, width: divider.width, height: divider.height } };
+      });
+      expect(panel.width).toBe(16);
+      expect(panel.height).toBe(16);
+      if (panel.outer === null || panel.divider === null) throw new Error("e2e: sidebar panel icon has no frame or divider");
+      expect(panel.divider.left).toBeGreaterThan(panel.outer.left);
+      expect(panel.divider.left).toBeLessThan(panel.outer.left + panel.outer.width / 2);
+      expect(panel.divider.top).toBe(panel.outer.top);
+      expect(panel.divider.height).toBe(panel.outer.height);
+      expect(panel.divider.width).toBe(0);
       await copy.hover();
       const hoveredCopyFace = await controlPaint(copyFace);
       expect(hoveredCopyFace).not.toEqual(restingFace);
+      await sidebarToggle.hover();
+      expect(await controlPaint(sidebarFace)).toEqual(hoveredCopyFace);
       await actions.hover();
       const hoveredAction = await controlPaint(face);
       expect(hoveredAction).not.toEqual(restingFace);

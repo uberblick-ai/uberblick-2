@@ -100,7 +100,7 @@ async function expectFixedFrame(page: Page, scrollable = false): Promise<void> {
     const footer = sidebar?.querySelector<HTMLElement>('[data-slot="sidebar-footer"]');
     const account = footer?.querySelector<HTMLElement>('[data-testid="account-menu"]');
     const hide = sidebar?.querySelector<HTMLElement>(".ub-sidebar-hide");
-    if (!sidebar || !header || !content || !footer || !account || !hide) {
+    if (!sidebar || !header || !content || !footer || !account) {
       throw new Error("e2e: incomplete sidebar frame");
     }
     const settings = footer.querySelector<HTMLElement>(".ub-settings-entry");
@@ -109,14 +109,14 @@ async function expectFixedFrame(page: Page, scrollable = false): Promise<void> {
       return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left };
     };
     const bounds = box(sidebar);
-    const hideBox = box(hide);
+    const hideBox = hide === undefined || hide === null ? null : box(hide);
     const covered = [...header.querySelectorAll<Element>(".ub-workspace-marker, .ub-workspace-name, .ub-workspace-location, .ub-workspace-caret, .ub-settings-back")]
       .filter((control) => {
         const rect = box(control);
-        return rect.left < hideBox.right && rect.right > hideBox.left
+        return hideBox !== null && rect.left < hideBox.right && rect.right > hideBox.left
           && rect.top < hideBox.bottom && rect.bottom > hideBox.top;
       }).map((control) => control.getAttribute("class"));
-    const outside = [hide, ...header.querySelectorAll<HTMLElement>("button"), ...footer.querySelectorAll<HTMLElement>("button")]
+    const outside = [...(hide == null ? [] : [hide]), ...header.querySelectorAll<HTMLElement>("button"), ...footer.querySelectorAll<HTMLElement>("button")]
       .filter((control) => {
         const rect = box(control);
         return rect.top < bounds.top || rect.bottom > bounds.bottom
@@ -124,6 +124,8 @@ async function expectFixedFrame(page: Page, scrollable = false): Promise<void> {
       }).map((control) => control.className);
     return { header: box(header), content: box(content), footer: box(footer), settings: settings === null ? null : box(settings),
       account: box(account), hide: hideBox, bounds, covered, outside, sidebarTop: sidebar.scrollTop,
+      drawer: sidebar.closest('[role="dialog"]') !== null,
+      headerReserve: getComputedStyle(header).paddingRight,
       paneTop: element.scrollTop, contentTop: content.scrollTop };
   });
   await activeContent(page).evaluate((content) => { content.scrollTop = 0; });
@@ -132,8 +134,14 @@ async function expectFixedFrame(page: Page, scrollable = false): Promise<void> {
   expect(before.outside).toEqual([]);
   expect(before.header.top).toBeGreaterThanOrEqual(before.bounds.top);
   expect(before.header.bottom).toBeLessThanOrEqual(before.content.top);
-  expect(before.hide.top).toBeGreaterThanOrEqual(before.header.top);
-  expect(before.hide.bottom).toBeLessThanOrEqual(before.header.bottom);
+  if (before.drawer) {
+    if (before.hide === null) throw new Error("e2e: drawer has no close control");
+    expect(before.hide.top).toBeGreaterThanOrEqual(before.header.top);
+    expect(before.hide.bottom).toBeLessThanOrEqual(before.header.bottom);
+  } else {
+    expect(before.hide).toBeNull();
+    expect(Number.parseFloat(before.headerReserve)).toBeLessThan(40);
+  }
   expect(before.content.bottom).toBeLessThanOrEqual(before.footer.top);
   if (before.settings !== null) expect(before.settings.bottom).toBeLessThanOrEqual(before.account.top);
   expect(before.footer.bottom).toBeLessThanOrEqual(before.bounds.bottom);

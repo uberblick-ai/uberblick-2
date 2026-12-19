@@ -8,15 +8,17 @@ async function shell(page: Page) {
   return page.locator(".ub-pane").evaluate((pane) => {
     const column = pane.querySelector<HTMLElement>(":scope > .ub-column");
     const title = pane.querySelector<HTMLElement>(".ub-title");
-    const next = title?.nextElementSibling;
+    const next = title?.closest(".ub-pane-title-row")?.nextElementSibling ?? title?.nextElementSibling;
     if (!column || !title || !next) throw new Error("e2e: incomplete page shell");
     const c = column.getBoundingClientRect();
     const t = title.getBoundingClientRect();
     const style = getComputedStyle(title);
-    const opener = document.querySelector<HTMLElement>(".ub-sidebar-restore");
-    const o = opener?.getBoundingClientRect();
-    const visibleOpener = opener !== null && o !== undefined && o.width > 0 && o.height > 0;
-    const hit = visibleOpener ? document.elementFromPoint(o.left + o.width / 2, o.top + o.height / 2) : null;
+    const row = pane.querySelector<HTMLElement>(".ub-pane-first-row");
+    const opener = pane.querySelector<HTMLElement>(".ub-pane-sidebar-toggle");
+    if (!row || !opener) throw new Error("e2e: first row has no sidebar toggle");
+    const r = row.getBoundingClientRect();
+    const o = opener.getBoundingClientRect();
+    const hit = document.elementFromPoint(o.left + o.width / 2, o.top + o.height / 2);
     return {
       titleLeft: t.left,
       contentLeft: c.left + Number.parseFloat(getComputedStyle(column).paddingLeft),
@@ -30,9 +32,12 @@ async function shell(page: Page) {
       tracking: style.letterSpacing,
       paneOverflow: pane.scrollWidth - pane.clientWidth,
       pageOverflow: document.documentElement.scrollWidth - innerWidth,
-      openerClear: !visibleOpener || (innerWidth < 1280
-        ? pane.getBoundingClientRect().top >= o.bottom && t.top >= o.bottom : t.left >= o.right),
-      openerReachable: !visibleOpener || (hit !== null && opener.contains(hit)),
+      openerClear: o.right <= t.left + 1 && o.left >= pane.getBoundingClientRect().left - 1,
+      openerReachable: hit !== null && opener.contains(hit),
+      firstRowCenter: r.top + r.height / 2,
+      openerCenter: o.top + o.height / 2,
+      openerInset: o.left - pane.getBoundingClientRect().left,
+      paneTop: pane.getBoundingClientRect().top,
     };
   });
 }
@@ -50,6 +55,9 @@ async function expectShell(page: Page, reference?: Shell): Promise<Shell> {
   expect(actual.pageOverflow).toBeLessThanOrEqual(1);
   expect(actual.openerClear).toBe(true);
   expect(actual.openerReachable).toBe(true);
+  expect(actual.openerCenter).toBeCloseTo(actual.firstRowCenter, 1);
+  expect(actual.openerInset).toBe(0);
+  expect(actual.paneTop).toBe(0);
   if (reference !== undefined) {
     expect(Math.abs(actual.titleLeft - reference.titleLeft)).toBeLessThanOrEqual(1);
     expect(actual.measure).toBeCloseTo(reference.measure, 1);
@@ -100,7 +108,7 @@ test.describe("one page shell", () => {
       const proseLeft = await page.locator(".ub-editor .ub-paragraph").first().evaluate((node) => node.getBoundingClientRect().left);
       expect(proseLeft).toBeCloseTo(reference.titleLeft, 1);
       if (layout === "docked") expect(reference.titleLeft).toBe(332);
-      if (layout === "collapsed") expect(reference.titleLeft).toBe(92);
+      if (layout === "collapsed") expect(reference.titleLeft).toBe(44);
       if (layout === "ipad" || layout === "drawer") expect(reference.titleLeft).toBe(44);
       const documentImage = info.outputPath(`document-${layout}.png`);
       await page.screenshot({ path: documentImage });

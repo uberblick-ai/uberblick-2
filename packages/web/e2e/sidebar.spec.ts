@@ -12,7 +12,7 @@ function pinnedTitles(page: Page): Locator {
   return page.locator(".ub-group-body li:not([inert]) > button:first-child");
 }
 
-test("the docked sidebar shares the pane's top edge and transfers focus", async ({ browser }) => {
+test("the docked sidebar shares the pane's top edge and keeps its one toggle focused", async ({ browser }) => {
   const page = await openApp(browser);
   await expect(page.getByRole("button", { name: "+ New page" })).toBeEnabled();
   const allDocuments = page.getByRole("button", { name: "All documents", exact: true });
@@ -26,14 +26,22 @@ test("the docked sidebar shares the pane's top edge and transfers focus", async 
   const pane = page.locator(".ub-pane");
   expect((await sidebar.boundingBox())?.y).toBe(0);
   expect((await pane.boundingBox())?.y).toBe(0);
+  const toggle = page.locator(".ub-pane-sidebar-toggle");
+  await expect(toggle).toHaveCount(1);
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(sidebar.locator(".ub-sidebar-hide")).toHaveCount(0);
+  await toggle.evaluate((button) => { button.dataset.sameToggle = "true"; });
   await page.getByRole("button", { name: "Hide document list" }).click();
   const restore = page.getByRole("button", { name: "Show document list" });
   await expect(restore).toBeFocused();
+  await expect(restore).toHaveAttribute("data-same-toggle", "true");
+  await expect(restore).toHaveAttribute("aria-expanded", "false");
   await expect(sidebar).toHaveAttribute("inert", "");
   await expect(sidebar).toHaveAttribute("aria-hidden", "true");
   expect(await page.evaluate(() => localStorage.getItem("uberblick.sidebar.collapsed"))).toBe("true");
   await restore.click();
   await expect(page.getByRole("button", { name: "Hide document list" })).toBeFocused();
+  await expect(toggle).toHaveAttribute("data-same-toggle", "true");
   await expect.poll(async () => (await sidebar.boundingBox())?.x).toBe(0);
   expect(await page.evaluate(() => localStorage.getItem("uberblick.sidebar.collapsed"))).toBe("false");
   expect(new URL(page.url()).pathname).toBe(path);
@@ -123,46 +131,52 @@ test("narrowing hands sidebar focus to the opener and preserves pane focus", asy
       await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Preferences", exact: true })).toBeVisible();
     }
-    await page.getByRole("button", { name: settings ? "Hide sidebar" : "Hide document list", exact: true }).focus();
+    const toggle = page.locator(".ub-pane-sidebar-toggle");
+    await toggle.evaluate((button) => { button.dataset.sameToggle = "true"; });
+    await toggle.focus();
     await page.setViewportSize({ width: 820, height: 832 });
     await expect(page.getByRole("button", { name: settings ? "Show sidebar" : "Show document list", exact: true })).toBeFocused();
+    await expect(toggle).toHaveAttribute("data-same-toggle", "true");
     await expect(page.getByRole("dialog", { name: "Sidebar", exact: true })).toHaveCount(0);
   }
 });
 
-async function expectPaneClearsOpener(page: Page): Promise<{ left: number; width: number }> {
+async function expectPaneFirstRow(page: Page): Promise<{ left: number; width: number }> {
+  await page.evaluate(() => document.fonts.ready);
   await page.locator(".ub-body").evaluate(async (body) => {
     await Promise.all(body.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition).map((animation) => animation.finished.catch(() => undefined)));
   });
   const layout = await page.evaluate(() => {
     const pane = document.querySelector<HTMLElement>(".ub-pane");
-    const content = pane?.querySelector<HTMLElement>(":scope > .ub-column, :scope[data-settings-page] > div");
-    const opener = document.querySelector<HTMLButtonElement>(".ub-sidebar-restore");
-    if (!pane || !content || !opener) throw new Error("e2e: incomplete pane");
+    const row = pane?.querySelector<HTMLElement>(".ub-pane-first-row");
+    const opener = pane?.querySelector<HTMLButtonElement>(".ub-pane-sidebar-toggle");
+    if (!pane || !row || !opener) throw new Error("e2e: incomplete pane");
     const p = pane.getBoundingClientRect();
-    const c = content.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
     const o = opener.getBoundingClientRect();
     return {
       paneTop: p.top,
       paneLeft: p.left,
       paneWidth: p.width,
       viewport: innerWidth,
-      contentTop: c.top,
-      openerBottom: o.bottom,
+      rowLeft: r.left,
+      rowCenter: r.top + r.height / 2,
+      openerRight: o.right,
+      openerCenter: o.top + o.height / 2,
       openerWidth: o.width,
       openerHeight: o.height,
       coarse: matchMedia("(any-pointer: coarse)").matches,
-      reachable: document.elementFromPoint(o.left + o.width / 2, o.top + o.height / 2) === opener,
+      reachable: opener.contains(document.elementFromPoint(o.left + o.width / 2, o.top + o.height / 2)),
     };
   });
   expect(layout.paneLeft).toBe(0);
   expect(layout.paneWidth).toBeGreaterThan(0);
   expect(layout.paneWidth).toBeLessThanOrEqual(layout.viewport);
-  // The scrollport itself clears the opener, so scrolling cannot cover prose.
-  expect(layout.paneTop).toBeGreaterThanOrEqual(layout.openerBottom);
-  expect(layout.contentTop).toBeGreaterThanOrEqual(layout.openerBottom);
-  expect(layout.openerWidth).toBe(layout.coarse ? 44 : 32);
-  expect(layout.openerHeight).toBe(layout.coarse ? 44 : 32);
+  expect(layout.paneTop).toBe(0);
+  expect(layout.openerRight).toBeLessThanOrEqual(layout.rowLeft + 1);
+  expect(layout.openerCenter).toBeCloseTo(layout.rowCenter, 1);
+  expect(layout.openerWidth).toBeGreaterThanOrEqual(layout.coarse ? 44 : 24);
+  expect(layout.openerHeight).toBeGreaterThanOrEqual(layout.coarse ? 44 : 24);
   expect(layout.reachable).toBe(true);
   return { left: layout.paneLeft, width: layout.paneWidth };
 }
@@ -194,6 +208,9 @@ test("narrow and docked layouts keep the drawer and pane controls inside the vie
   await expect(page.getByRole("button", { name: "+ New page" })).toBeEnabled();
   await page.getByRole("button", { name: "+ New page" }).click();
   await expect(page.locator(".ub-editor .ProseMirror")).toBeVisible();
+  await page.locator(".ub-editor .ProseMirror").focus();
+  await page.keyboard.insertText(Array.from({ length: 60 }, (_, index) => `Scroll paragraph ${index + 1}`).join("\n\n"));
+  await page.locator(".ub-pane").evaluate((pane) => { pane.scrollTop = 0; });
   for (const settings of [false, true]) {
     if (!webkit) await page.setViewportSize({ width: 1280, height: 832 });
     if (settings) {
@@ -210,7 +227,7 @@ test("narrow and docked layouts keep the drawer and pane controls inside the vie
         if (!settings) await expectInsideViewport(page.locator(".ub-document-pane"));
         if (width < 1280) {
           await expect(page.getByRole("button", { name: settings ? "Show sidebar" : "Show document list", exact: true })).toBeVisible();
-          const before = await expectPaneClearsOpener(page);
+          const before = await expectPaneFirstRow(page);
           await openDrawer(page, settings);
           await expectInsideViewport(page.locator(".ub-list"));
           const sidebar = await page.locator(".ub-list").boundingBox();
@@ -225,12 +242,29 @@ test("narrow and docked layouts keep the drawer and pane controls inside the vie
           expect(pane?.width).toBe(before.width);
           await expect(page.locator('[data-slot="sheet-overlay"]')).toBeVisible();
           await page.getByRole("button", { name: settings ? "Close sidebar" : "Close document list", exact: true }).click();
-          await expectPaneClearsOpener(page);
+          await expectPaneFirstRow(page);
         } else {
           await expect(page.getByRole("dialog", { name: "Sidebar", exact: true })).toHaveCount(0);
           await expect(page.locator(".ub-list")).toBeVisible();
           await expectInsideViewport(page.locator(".ub-list"));
           await expectPaneAtSidebarEdge(page);
+        }
+        if (!settings) {
+          const before = await page.locator(".ub-pane-first-row").evaluate((row) => ({
+            row: row.getBoundingClientRect().top,
+            toggle: row.querySelector(".ub-pane-sidebar-toggle")?.getBoundingClientRect().top,
+          }));
+          await page.locator(".ub-pane").evaluate((pane) => { pane.scrollTop = 200; });
+          await expect.poll(() => page.locator(".ub-pane").evaluate((pane) => pane.scrollTop)).toBe(200);
+          const after = await page.locator(".ub-pane-first-row").evaluate((row) => ({
+            row: row.getBoundingClientRect().top,
+            toggle: row.querySelector(".ub-pane-sidebar-toggle")?.getBoundingClientRect().top,
+          }));
+          if (before.toggle === undefined || after.toggle === undefined) throw new Error("e2e: first row has no toggle");
+          expect(after.row - before.row).toBeCloseTo(-200, 1);
+          expect(after.toggle - before.toggle).toBeCloseTo(after.row - before.row, 1);
+          await expect(page.locator(".ub-pane-sidebar-toggle")).not.toBeInViewport();
+          await page.locator(".ub-pane").evaluate((pane) => { pane.scrollTop = 0; });
         }
       });
     }
@@ -246,18 +280,16 @@ async function sampleToggle(page: Page, collapse: boolean) {
     const content = pane?.querySelector<HTMLElement>(
       ":scope > .ub-column, :scope[data-settings-page] > div",
     );
-    const toggle = document.querySelector<HTMLButtonElement>(
-      collapse ? ".ub-sidebar-hide" : ".ub-sidebar-restore",
-    );
+    const toggle = document.querySelector<HTMLButtonElement>(".ub-pane-sidebar-toggle");
     if (!body || !sidebar || !pane || !content || !toggle) {
       throw new Error("e2e: shell is incomplete");
     }
+    if (toggle.getAttribute("aria-expanded") !== String(collapse)) throw new Error("e2e: unexpected toggle state");
     const reading = () => {
       const s = sidebar.getBoundingClientRect();
       const p = pane.getBoundingClientRect();
       const c = content.getBoundingClientRect();
-      const restore = document.querySelector<HTMLButtonElement>(".ub-sidebar-restore");
-      const r = restore?.getBoundingClientRect();
+      const t = toggle.getBoundingClientRect();
       return {
         sidebarRight: s.right,
         sidebarWidth: s.width,
@@ -265,12 +297,12 @@ async function sampleToggle(page: Page, collapse: boolean) {
         paneTop: p.top,
         paneWidth: p.width,
         paneHeight: p.height,
-        contentLeft: c.left,
+        contentLeft: c.left + Number.parseFloat(getComputedStyle(content).paddingLeft),
         contentTop: c.top,
-        restoreRight: r?.right ?? null,
-        restoreReachable: restore && r
-          ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === restore
-          : null,
+        toggleLeft: t.left,
+        toggleTop: t.top,
+        toggleRight: t.right,
+        toggleReachable: toggle.contains(document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2)),
       };
     };
     const before = reading();
@@ -292,7 +324,7 @@ async function sampleToggle(page: Page, collapse: boolean) {
   }, collapse);
 }
 
-test("desktop edges and document inset move together in both directions", async ({
+test("desktop pane edges move while text and toggle keep their pane offsets", async ({
   browser,
 }) => {
   const page = await openApp(browser);
@@ -301,7 +333,7 @@ test("desktop edges and document inset move together in both directions", async 
   await expect(page.locator(".ub-editor .ProseMirror")).toBeVisible();
   for (const width of [1280]) {
     await page.setViewportSize({ width, height: 800 });
-    // Finish any inset transition caused by the breakpoint change itself.
+    // Measure the settled desktop frame before observing its motion.
     await page.locator(".ub-body").evaluate((body) => {
       for (const animation of body.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition)) {
         animation.finish();
@@ -317,25 +349,20 @@ test("desktop edges and document inset move together in both directions", async 
       for (const frame of frames) {
         expect(frame.paneLeft).toBeCloseTo(frame.sidebarRight, 1);
         expect(frame.sidebarWidth).toBeCloseTo(before.sidebarWidth, 1);
-        const progress =
-          (frame.paneLeft - before.paneLeft) / (end.paneLeft - before.paneLeft);
-        expect(frame.contentLeft - frame.paneLeft).toBeCloseTo(
-          startInset + (endInset - startInset) * progress,
-          1,
-        );
+        expect(frame.contentLeft - frame.paneLeft).toBeCloseTo(startInset, 1);
+        expect(frame.toggleLeft - frame.paneLeft).toBeCloseTo(before.toggleLeft - before.paneLeft, 1);
+        expect(frame.toggleTop).toBeCloseTo(before.toggleTop, 1);
+        expect(frame.toggleRight).toBeLessThanOrEqual(frame.contentLeft + 1);
+        expect(frame.toggleReachable).toBe(true);
       }
       expect(frames[1]?.paneLeft).not.toBeCloseTo(before.paneLeft, 1);
       expect(frames[1]?.paneLeft).not.toBeCloseTo(end.paneLeft, 1);
       if (collapse) {
         expect(end.paneLeft).toBe(0);
-        expect(endInset).toBeGreaterThan(startInset);
-        if (end.restoreRight === null) throw new Error("e2e: collapsed pane has no restore control");
-        expect(end.contentLeft).toBeGreaterThanOrEqual(end.restoreRight);
-        expect(end.restoreReachable).toBe(true);
       } else {
         expect(end.paneLeft).toBeCloseTo(end.sidebarRight, 1);
-        expect(endInset).toBeLessThan(startInset);
       }
+      expect(endInset).toBeCloseTo(startInset, 1);
     }
   }
 });
@@ -351,7 +378,7 @@ test("collapse isolates contents and portals immediately, and rapid reversal kee
   await page.getByRole("button", { name: /^Unnamed workspace\b/ }).click();
   await expect(page.locator(".ub-workspace-menu")).toBeVisible();
   await page.evaluate(async () => {
-    document.querySelector<HTMLButtonElement>(".ub-sidebar-hide")?.click();
+    document.querySelector<HTMLButtonElement>(".ub-pane-sidebar-toggle")?.click();
     await new Promise(requestAnimationFrame);
     const animations =
       document.querySelector(".ub-body")?.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition) ?? [];
@@ -366,7 +393,7 @@ test("collapse isolates contents and portals immediately, and rapid reversal kee
   await expect(page.locator(".ub-workspace-menu")).toHaveCount(0);
   await expect(restore).toBeFocused();
   expect(await page.locator("body").ariaSnapshot()).not.toContain('navigation "Documents"');
-  await sidebar.locator(".ub-sidebar-hide").evaluate((button: HTMLButtonElement) => {
+  await sidebar.getByRole("button", { name: "+ New page", exact: true, includeHidden: true }).evaluate((button: HTMLButtonElement) => {
     button.focus();
   });
   await expect(restore).toBeFocused();
@@ -380,7 +407,7 @@ test("collapse isolates contents and portals immediately, and rapid reversal kee
   await expect(page.getByRole("button", { name: "Hide document list" })).toBeFocused();
   await page.evaluate(async () => {
     await new Promise(requestAnimationFrame);
-    document.querySelector<HTMLButtonElement>(".ub-sidebar-hide")?.click();
+    document.querySelector<HTMLButtonElement>(".ub-pane-sidebar-toggle")?.click();
   });
   await expect(restore).toBeFocused();
   await expect(sidebar).toHaveAttribute("inert", "");
@@ -393,7 +420,7 @@ test("collapse isolates contents and portals immediately, and rapid reversal kee
   await expectPaneAtSidebarEdge(page);
   await page.getByTestId("account-menu").click();
   await expect(page.getByRole("menu")).toBeVisible();
-  await sidebar.locator(".ub-sidebar-hide").evaluate((button: HTMLButtonElement) => {
+  await page.locator(".ub-pane-sidebar-toggle").evaluate((button: HTMLButtonElement) => {
     button.click();
   });
   await expect(page.getByRole("menu")).toHaveCount(0);
@@ -418,13 +445,12 @@ test("reduced motion keeps docked toggles immediate", async ({ browser }) => {
     const endInset = end.contentLeft - end.paneLeft;
     if (collapse) {
       expect(end.paneLeft).toBe(0);
-      expect(endInset).toBeGreaterThan(startInset);
-      if (end.restoreRight === null) throw new Error("e2e: collapsed pane has no restore control");
-      expect(end.contentLeft).toBeGreaterThanOrEqual(end.restoreRight);
-      expect(end.restoreReachable).toBe(true);
-    } else {
-      expect(endInset).toBeLessThan(startInset);
     }
+    expect(endInset).toBeCloseTo(startInset, 1);
+    expect(end.toggleLeft - end.paneLeft).toBeCloseTo(before.toggleLeft - before.paneLeft, 1);
+    expect(end.toggleTop).toBeCloseTo(before.toggleTop, 1);
+    expect(end.toggleRight).toBeLessThanOrEqual(end.contentLeft + 1);
+    expect(end.toggleReachable).toBe(true);
   }
 });
 

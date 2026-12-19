@@ -17,6 +17,7 @@ import type { DocLinkContext } from "../../editor/doc-links.js";
 import { toast } from "sonner";
 import { writeToClipboard } from "../../editor/source-chrome.js";
 import { Button } from "../shadcn/button.js";
+import { PaneSidebarToggle } from "../shell/PaneSidebarToggle.js";
 import { CardButtonControls } from "../editor-controls/CardButtonControls.js";
 import { formatTimestamp, useTimestampClock } from "../timestamps.js";
 import type { FormattedTimestamp } from "../timestamps.js";
@@ -536,7 +537,7 @@ export function RevisionPane({ history, docLinks, workspaceSettings, writable = 
   // While the first revision loads after a click, the header holds the live title.
   const arriving = selection === null && live !== null && history.busy && history.error === null && history.localComparison == null;
   if (selection === null && !arriving) return <section ref={pane} className="ub-pane ub-page-pane ub-document-pane ub-revision-pane">
-    <div className="ub-column"><HistoryState history={history} /></div>
+    <div className="ub-column"><div className="ub-pane-first-row"><PaneSidebarToggle /><HistoryState history={history} /></div></div>
   </section>;
   const entry = selection?.entry;
   const local = selection?.kind === "local";
@@ -562,7 +563,8 @@ export function RevisionPane({ history, docLinks, workspaceSettings, writable = 
     <div className="ub-column">
       {/* Stays in view while the comparison scrolls; revisions keep no tags. */}
       <header ref={header} className="ub-revision-header">
-        <div className="ub-revision-heading">
+        <div className="ub-revision-heading ub-pane-first-row">
+          <PaneSidebarToggle />
           <RevisionTitle title={selection === null ? live?.title?.text ?? "" : title} index={selection?.index ?? -1} />
           {!split && restoreButton}
         </div>

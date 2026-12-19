@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useId, useRef, useState } from "react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type * as Y from "yjs";
 import {
   assignDocumentTags,
@@ -24,6 +24,7 @@ import { PickerList } from "../PickerList.js";
 import { shareUrl } from "../route.js";
 import { useTagCatalog } from "../tags.js";
 import { Button } from "../shadcn/button.js";
+import { ACTION_CLASSES, ACTION_FACE_CLASSES } from "../header-actions.js";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,9 +50,6 @@ import {
 
 /** What an untitled document is called wherever its name is shown. */
 const UNTITLED = "Untitled";
-// WebKit needs one spare pixel after resize to keep the live touch width at 44px.
-const ACTION_CLASSES = "group/actions flex w-6 h-11 items-center justify-end rounded-(--radius-sm) border-0 bg-transparent p-0 text-(--muted-foreground) hover:text-foreground data-[state=open]:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1 [@media(any-pointer:coarse)]:w-[45px]";
-const ACTION_FACE_CLASSES = "ub-actions-face flex size-6 shrink-0 items-center justify-center rounded-(--radius-sm) border border-transparent group-hover/actions:border-(--border) group-hover/actions:bg-secondary group-data-[state=open]/actions:border-(--border) group-data-[state=open]/actions:bg-secondary";
 
 export type DocumentActionProps = {
   pinned?: boolean;
@@ -357,6 +355,8 @@ export function DocMetaLine({
   onEditTldr,
   onRemoveTldr,
   canCleanupTags,
+  sidebarToggle,
+  commentsToggle,
 }: {
   connection: RoomConnection;
   /** The workspace settings room that owns the curated tag catalog. */
@@ -379,9 +379,12 @@ export function DocMetaLine({
   onEditTldr?: (() => void) | undefined;
   onRemoveTldr?: (() => void) | undefined;
   canCleanupTags?: (() => boolean) | undefined;
+  sidebarToggle?: ReactNode;
+  commentsToggle?: ReactNode;
 }): ReactElement {
   return (
-    <p className="ub-doc-meta">
+    <p className="ub-doc-meta ub-pane-first-row">
+      {sidebarToggle}
       {/* Nothing to say about a room that has not answered yet, and nothing to
           tag in it either — but the row itself stands, holding the space. */}
       {meta !== null && meta.uuid !== "" && (
@@ -433,6 +436,7 @@ export function DocMetaLine({
           </span>
         </>
       )}
+      {commentsToggle}
     </p>
   );
 }
