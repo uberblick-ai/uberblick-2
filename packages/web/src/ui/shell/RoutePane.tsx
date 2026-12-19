@@ -186,7 +186,7 @@ function RouteEditor({ route, props }: {
 }
 
 /** Unseen document routes resolve when their rooms arrive; other routes own their notices. */
-export function RoutePane(props: RoutePaneProps): ReactElement {
+export function RoutePane(props: RoutePaneProps): ReactElement | null {
   const { route } = props;
   // Hooks precede early returns so route changes retain one room-status subscription.
   const { hasAnswered, deleted } = useRoomStatus(props.connection);
@@ -202,5 +202,7 @@ export function RoutePane(props: RoutePaneProps): ReactElement {
       </PaneNotice>
     );
   }
-  return documentNotice(props, hasAnswered) ?? <RouteEditor route={route} props={props} />;
+  const notice = documentNotice(props, hasAnswered);
+  if (notice !== null) return props.historyActive ? null : notice;
+  return <RouteEditor route={route} props={props} />;
 }

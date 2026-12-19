@@ -1417,11 +1417,31 @@ test.describe("document history through ub open", () => {
       await expect(historicalEditor(shared)).not.toContainText("Newer content.");
       await expect(earlierSide(shared)).toContainText(before);
     };
+    const heldMessages: Array<() => void> = [];
+    let holdLiveDocument = true;
     const shared = await openApp(browser, copiedRevision, {
       contextOptions: { viewport: { width: 1440, height: 900 } },
-      beforeNavigate: async opened => { await serveHistory(opened, revisions, states); },
+      beforeNavigate: async opened => {
+        await opened.routeWebSocket("**", socket => {
+          const server = socket.connectToServer();
+          server.onMessage(message => {
+            if (holdLiveDocument) heldMessages.push(() => socket.send(message));
+            else socket.send(message);
+          });
+        });
+        await serveHistory(opened, revisions, states);
+      },
       readySelector: ".ub-revision-pane",
     });
+    await expect.poll(() => heldMessages.length).toBeGreaterThan(0);
+    await expect(shared.locator(".ub-pane:visible")).toHaveCount(1);
+    await expect(shared.locator(".ub-pane-sidebar-toggle")).toHaveCount(1);
+    await expect(shared.locator(".ub-pane-sidebar-toggle")).toBeVisible();
+    holdLiveDocument = false;
+    for (const deliver of heldMessages.splice(0)) deliver();
+    await expect(shared.locator(".ub-document-pane:not(.ub-revision-pane) .ub-editor .ProseMirror")).toHaveCount(1);
+    await expect(shared.locator(".ub-pane:visible")).toHaveCount(1);
+    await expect(shared.locator(".ub-pane-sidebar-toggle")).toHaveCount(1);
     await assertComparison(shared, "Predecessor content.");
     await shared.reload();
     await assertComparison(shared, "Predecessor content.");
