@@ -151,6 +151,22 @@ test("workspace and every block render, load Figma and sync edits without CSP vi
       expect(doc.blocks.some((block) => block.text === text)).toBe(true);
     }
   });
+  await page.keyboard.press("Enter");
+  await editor(page).evaluate((element) => {
+    const clipboard = new DataTransfer();
+    clipboard.setData("text/plain", "Selected first\tSelected second");
+    clipboard.setData("text/html", '<table data-pm-slice="1 1 -2 []"><tbody><tr><td><p>Selected first</p></td><td><p>Selected second</p></td></tr></tbody></table>');
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }));
+  });
+  for (const text of ["Selected first", "Selected second"]) {
+    await expect(editor(page).locator(":scope > p").filter({ hasText: new RegExp(`^${text}$`) })).toBeVisible();
+  }
+  await expectMcp(() => writer.call<{ blocks: Array<{ type: string; text: string }> }>("get_doc", { uuid: allTypes.uuid }), (doc) => {
+    for (const text of ["Selected first", "Selected second"]) {
+      expect(doc.blocks.some((block) => block.type === "paragraph" && block.text === text)).toBe(true);
+    }
+    expect(doc.blocks.filter((block) => block.type === "table")).toHaveLength(1);
+  });
   await expectNoViolations(page);
   expect(await page.evaluate(() => (window as unknown as { cspDiagramExecuted?: boolean }).cspDiagramExecuted === true)).toBe(false);
 });

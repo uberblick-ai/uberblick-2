@@ -255,11 +255,13 @@ class TableClipboardParser extends ProseMirrorDOMParser {
     // ProseMirror has already parsed clipboard HTML in an inert document using
     // its named Trusted Types policy. Work on those nodes rather than reparsing.
     if (dom instanceof Element) {
-      const tables = dom.matches("table") ? [dom, ...dom.querySelectorAll("table")] : dom.querySelectorAll("table");
+      // Copied cell selections unwrap to tbody before reaching this parser.
+      const root = dom.closest("table") ?? dom;
+      const tables = root.matches("table") ? [root, ...root.querySelectorAll("table")] : root.querySelectorAll("table");
       for (const table of tables) {
         if (!(table instanceof HTMLTableElement)) continue;
         // An outer table already includes its nested tables' text.
-        if (table !== dom && !dom.contains(table)) continue;
+        if (table !== root && !root.contains(table)) continue;
         const replacement = document.createDocumentFragment();
         const cells: HTMLElement[] = [
           ...(table.caption === null ? [] : [table.caption]),
@@ -276,7 +278,7 @@ class TableClipboardParser extends ProseMirrorDOMParser {
             replacement.appendChild(paragraph);
           }
         }
-        if (table === dom) {
+        if (table === root) {
           const wrapper = document.createElement("div");
           wrapper.append(replacement);
           dom = wrapper;

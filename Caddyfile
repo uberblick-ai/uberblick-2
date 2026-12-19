@@ -8,7 +8,7 @@
 
 {$WEB_SITE} {
 	import /etc/caddy/uberblick-csp.caddy
-	# Static JSON assets need the same explicit encoding as upstream JSON.
+	# Add UTF-8 to static or upstream text/JSON types without parameters, including SSE.
 	header >Content-Type "(?i)^((?:text/[^;]+|application/(?:[^;]+[+])?json))$" "$1; charset=utf-8"
 
 	handle_errors {
