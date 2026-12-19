@@ -8,6 +8,7 @@ import type { Diagnostic, FontOptions, TextStyle, Timeline } from "@uberblick/ab
 import type { PlaybackMount } from "@uberblick/ablauf/playback";
 import { openViewer as viewDrawing } from "@uberblick/ablauf/viewer";
 import type { Viewer, ViewerAction } from "@uberblick/ablauf/viewer";
+import { createHTMLPolicy } from "../html-policy.js";
 import {
   blockCaption, carriesComment, chromeFilters, codeBlockChrome, lazyRenderer, openSource,
   selectedBlock, showDiagnostics, showFailure, sourceButton, sourceEditingPlugin,
@@ -21,6 +22,20 @@ import "../ui/figure-viewer.css";
 const renderers = lazyRenderer(() => import("@uberblick/ablauf"), rendererUrl);
 const playbacks = lazyRenderer(() => import("@uberblick/ablauf/playback"), playbackUrl);
 let nextId = 0;
+
+const drawingPolicy = createHTMLPolicy("uberblick-ablauf", (
+  source: string,
+  idPrefix: string,
+  mono: FontOptions,
+  metadata: { diagnostics: Diagnostic[]; timelines: Timeline[] },
+): string => {
+  const renderer = renderers.current();
+  if (renderer === null) throw new Error("Renderer is unavailable");
+  const result = renderer.render(source, { idPrefix, fonts: { mono } });
+  metadata.diagnostics = result.diagnostics;
+  metadata.timelines = result.timelines;
+  return result.svg;
+});
 
 function toggleSource(editor: Editor, getPos: () => number | undefined, viewport: HTMLElement): (event: Event) => void {
   return (event) => {
@@ -74,18 +89,16 @@ export function ablaufBlockView(comparison?: { source: string; side: "before" | 
 function renderDrawing(text: string, idPrefix: string, mono: FontOptions): {
   svg: SVGSVGElement; width: number; height: number; diagnostics: Diagnostic[]; timelines: Timeline[];
 } {
-  const renderer = renderers.current();
-  if (renderer === null) throw new Error("Renderer is unavailable");
-  const result = renderer.render(text, { idPrefix, fonts: { mono } });
+  const metadata = { diagnostics: [] as Diagnostic[], timelines: [] as Timeline[] };
   // Source-derived text and attributes are escaped by the renderer. Parse
-  // as SVG, then adopt its nodes; never interpret the source as HTML.
-  const parsed = new DOMParser().parseFromString(result.svg, "image/svg+xml");
+  // only the policy's generated SVG, then adopt its nodes.
+  const parsed = new DOMParser().parseFromString(drawingPolicy.createHTML(text, idPrefix, mono, metadata), "image/svg+xml");
   const svg = parsed.querySelector("svg");
   if (svg === null || parsed.documentElement.localName !== "svg") throw new Error("Renderer returned invalid SVG");
   const width = Number(svg.getAttribute("width"));
   const height = Number(svg.getAttribute("height"));
   if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) throw new Error("Renderer returned invalid dimensions");
-  return { svg: document.importNode(svg, true), width, height, diagnostics: result.diagnostics, timelines: result.timelines };
+  return { svg: document.importNode(svg, true), width, height, ...metadata };
 }
 
 function ablaufViewer(viewport: HTMLElement, shadow: ShadowRoot, options: {

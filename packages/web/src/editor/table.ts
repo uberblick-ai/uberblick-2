@@ -7,7 +7,7 @@ import type { Editor } from "@tiptap/core";
 import { Table as TiptapTable, TableCell, TableHeader, TableRow, TableKit, TableView, updateColumns } from "@tiptap/extension-table";
 import type { TableOptions } from "@tiptap/extension-table";
 import { DOMParser as ProseMirrorDOMParser } from "@tiptap/pm/model";
-import type { Node as ProseMirrorNode, Schema } from "@tiptap/pm/model";
+import type { Node as ProseMirrorNode, ParseOptions, Schema, Slice } from "@tiptap/pm/model";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
 import type { EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -250,43 +250,53 @@ function convertToTable(
   return true;
 }
 
+class TableClipboardParser extends ProseMirrorDOMParser {
+  override parseSlice(dom: Parameters<ProseMirrorDOMParser["parseSlice"]>[0], options: ParseOptions = {}): Slice {
+    // ProseMirror has already parsed clipboard HTML in an inert document using
+    // its named Trusted Types policy. Work on those nodes rather than reparsing.
+    if (dom instanceof Element) {
+      const tables = dom.matches("table") ? [dom, ...dom.querySelectorAll("table")] : dom.querySelectorAll("table");
+      for (const table of tables) {
+        if (!(table instanceof HTMLTableElement)) continue;
+        // An outer table already includes its nested tables' text.
+        if (table !== dom && !dom.contains(table)) continue;
+        const replacement = document.createDocumentFragment();
+        const cells: HTMLElement[] = [
+          ...(table.caption === null ? [] : [table.caption]),
+          ...Array.from(table.rows).flatMap((row) => Array.from(row.cells)),
+        ];
+        for (const cell of cells) {
+          // Let the ordinary parser retain HTML block boundaries and handle
+          // line breaks. Only table content loses its formatting/structure;
+          // surrounding headings, lists and link marks use normal rich paste.
+          const parsed = this.parse(cell);
+          for (const line of parsed.textBetween(0, parsed.content.size, "\n").split(/\r\n?|\n/)) {
+            const paragraph = document.createElement("p");
+            paragraph.textContent = line;
+            replacement.appendChild(paragraph);
+          }
+        }
+        if (table === dom) {
+          const wrapper = document.createElement("div");
+          wrapper.append(replacement);
+          dom = wrapper;
+        } else table.replaceWith(replacement);
+      }
+    }
+    return super.parseSlice(dom, options);
+  }
+}
+
 /**
  * Dispatch typed delimiter completion before conversion so undo restores it;
  * marked paragraphs refuse conversion. Plain-text paste must be exactly one GFM
  * table: PM's default parser collapses its lines, while mixed documents must
  * retain ordinary paste behavior.
  */
-function tableFromTextPlugin(): Plugin {
+function tableFromTextPlugin(schema: Schema): Plugin {
   return new Plugin({
     props: {
-      transformPastedHTML(html, view) {
-        if (!/<table[\s>]/i.test(html)) return html;
-        const dom = document.implementation.createHTMLDocument().body;
-        dom.innerHTML = html;
-        const parser = ProseMirrorDOMParser.fromSchema(view.state.schema);
-        for (const table of dom.querySelectorAll("table")) {
-          // An outer table already includes its nested tables' text.
-          if (!dom.contains(table)) continue;
-          const replacement = document.createDocumentFragment();
-          const cells: HTMLElement[] = [
-            ...(table.caption === null ? [] : [table.caption]),
-            ...Array.from(table.rows).flatMap((row) => Array.from(row.cells)),
-          ];
-          for (const cell of cells) {
-            // Let the ordinary parser retain HTML block boundaries and handle
-            // line breaks. Only table content loses its formatting/structure;
-            // surrounding headings, lists and link marks use normal rich paste.
-            const parsed = parser.parse(cell);
-            for (const line of parsed.textBetween(0, parsed.content.size, "\n").split(/\r\n?|\n/)) {
-              const paragraph = document.createElement("p");
-              paragraph.textContent = line;
-              replacement.appendChild(paragraph);
-            }
-          }
-          table.replaceWith(replacement);
-        }
-        return dom.innerHTML;
-      },
+      clipboardParser: new TableClipboardParser(schema, ProseMirrorDOMParser.fromSchema(schema).rules),
       handleKeyDown(view, event) {
         if (event.key !== "Enter" || event.isComposing) return false;
         const { $from } = view.state.selection;
@@ -346,7 +356,7 @@ function tableFromTextPlugin(): Plugin {
           view.dispatch(view.state.tr.insertText(singleLine(plain)).setMeta("webAddressPaste", true).scrollIntoView());
           return true;
         }
-        // transformPastedHTML turns only HTML tables into text paragraphs.
+        // The clipboard parser turns only HTML tables into text paragraphs.
         // Let the standard rich-paste path insert that slice, including any
         // surrounding blocks and marks, rather than treating its plain text as
         // an exact-GFM-table clipboard.
@@ -381,6 +391,6 @@ export const TableBlocks = Extension.create({
   name: "uberblickTableBlocks",
   priority: 1100,
   addProseMirrorPlugins() {
-    return [tableShapeGuard(), tableEnterPlugin(), tableFromTextPlugin()];
+    return [tableShapeGuard(), tableEnterPlugin(), tableFromTextPlugin(this.editor.schema)];
   },
 });

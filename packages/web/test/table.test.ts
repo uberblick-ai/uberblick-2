@@ -313,6 +313,25 @@ describe("the table block", () => {
     } finally { editor.destroy(); ydoc.destroy(); }
   });
 
+  it("keeps nested HTML table text once and treats copied table fragments as ordinary text", () => {
+    const { ydoc } = docWith([""]);
+    const { editor } = mountEditor(ydoc);
+    try {
+      caret(editor, 0, 0);
+      pasteHtml(editor,
+        '<table><tr><td><p>Outer</p><table><tr><td>Inner</td></tr></table><p>End</p></td></tr></table>',
+        "Outer\nInner\nEnd");
+      expect(getBlocks(ydoc).map(({ type, text }) => [type, text])).toEqual([
+        ["paragraph", "Outer"], ["paragraph", "Inner"], ["paragraph", "End"],
+      ]);
+      editor.commands.selectAll();
+      pasteHtml(editor,
+        '<table data-pm-slice="1 1 -1 []"><tbody><tr><td><p>Copied</p></td></tr></tbody></table>',
+        "Copied");
+      expect(getBlocks(ydoc).map(({ type, text }) => [type, text])).toEqual([["paragraph", "Copied"]]);
+    } finally { editor.destroy(); ydoc.destroy(); }
+  });
+
   it("keeps the surviving table's DOM id when ProseMirror reuses a deleted table's view", () => {
     const ydoc = new Y.Doc();
     initDoc(ydoc, { uuid: "table-reused-view", title: "Tables" });

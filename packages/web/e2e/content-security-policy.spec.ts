@@ -9,6 +9,8 @@ import { editor, setupHarness } from "./app-helpers.js";
 import { McpAgent } from "./mcp-agent.js";
 import { expectMcp, waitForDocumentDraw } from "./settle.js";
 import { FIGMA_LOOKUP, mockFigmaLookup } from "./figma-fixtures.js";
+import { expectNoViolations, watchViolations } from "./csp-helpers.js";
+import type { Violation } from "./csp-helpers.js";
 
 const { harness, openApp, trackContext } = setupHarness();
 let agent: McpAgent | null = null;
@@ -24,30 +26,6 @@ test.beforeAll(() => {
 test.afterEach(async () => { await agent?.closeSessions(); });
 test.afterAll(async () => { await agent?.close(); agent = null; });
 
-interface Violation { directive: string; blocked: string; disposition: string }
-
-async function watchViolations(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const violations: Violation[] = [];
-    (window as unknown as { cspViolations: Violation[] }).cspViolations = violations;
-    document.addEventListener("securitypolicyviolation", (event) => {
-      violations.push({
-        directive: event.effectiveDirective,
-        blocked: event.blockedURI,
-        disposition: event.disposition,
-      });
-    });
-  });
-}
-
-async function expectNoViolations(page: Page): Promise<void> {
-  // Violations are queued as DOM events; let renderer work and event delivery finish.
-  await page.evaluate(() => new Promise<void>((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)));
-  }));
-  expect(await page.evaluate(() => (window as unknown as { cspViolations: Violation[] }).cspViolations)).toEqual([]);
-}
-
 async function expectEnforcingPolicy(response: Response): Promise<void> {
   const headers = await response.headersArray();
   expect(headers.filter((header) => header.name.toLowerCase() === "content-security-policy")
@@ -62,12 +40,14 @@ async function expectWorkspaceSynced(page: Page): Promise<void> {
   await expect(page.locator(".ub-document-sidebar")).toHaveAttribute("data-directory-state", "synced");
 }
 
+const hostileDiagramLabel = "</text><script>window.cspDiagramExecuted = true</script><text>";
 const blocks: BlockInput[] = [
-  { type: "paragraph", text: "Ordinary **marked** prose and a [link](https://example.com). Reference [^csp]." },
+  { type: "paragraph", text: "Ordinary **marked** prose and a [link](https://example.com). Reference [^csp]. :codex:" },
   { type: "heading", level: 2, text: "Every block" },
   { type: "divider" },
   { type: "code", language: "typescript", text: "const value = 1;" },
   { type: "code", language: "wireframe", text: "dialog Preview\n  text A same-origin renderer.\n  button Continue" },
+  { type: "code", language: "ablauf", text: `flow v0\ncolumns main\nbox start "${hostileDiagramLabel}"\nend done "Done"\nstart --> done` },
   { type: "list-item", text: "A list entry" },
   { type: "quote", text: "Quoted prose" },
   { type: "callout", variant: "note", text: "Callout prose" },
@@ -77,7 +57,7 @@ const blocks: BlockInput[] = [
     version: 1, type: "line", collection: "measurements", title: "Example measurements",
     x: { field: "day", type: "date" }, y: [{ field: "value", label: "Value" }],
   }) },
-  { type: "card", text: "label: Reference\ntitle: A useful card\nfooter: Metadata\n\nCard body." },
+  { type: "card", text: "label: Reference\ntitle: A useful :codex: card\nfooter: Metadata\n\nCard body." },
 ];
 const figma: BlockInput = {
   type: "figma",
@@ -131,10 +111,12 @@ test("workspace and every block render, load Figma and sync edits without CSP vi
   await expect(editor(page)).toHaveAttribute("contenteditable", "true");
   await waitForDocumentDraw(page, writer, allTypes.uuid, { index: "all" });
   for (const selector of [
-    ".ub-code > code", ".ub-wireframe-drawing .wf-root",
+    ".ub-code > code", ".ub-wireframe-drawing .wf-root", ".ub-ablauf-drawing svg", ".ub-inline-icon svg", ".ub-card-title .ub-inline-icon svg",
     ".ProseMirror h2", ".ProseMirror hr", ".ProseMirror li", ".ProseMirror blockquote",
     ".ProseMirror table", ".ub-terminal-screen", ".ub-chart canvas", ".ub-card", ".ub-callout", ".ub-footnote-reference", "[data-block-type=footnote]",
   ]) await expect(page.locator(selector).first()).toBeVisible();
+  await expect(page.locator(".ub-ablauf-drawing svg")).toContainText(hostileDiagramLabel);
+  await expect(page.locator(".ub-ablauf-drawing script")).toHaveCount(0);
   await expect(page.locator(".ub-chart-panel")).toHaveAttribute("data-state", "ready");
   await page.getByRole("button", { name: "Document actions", exact: true }).click();
   await expect(page.getByRole("menu")).toBeVisible();
@@ -153,7 +135,74 @@ test("workspace and every block render, load Figma and sync edits without CSP vi
   await expectMcp(() => writer.call<{ blocks: Array<{ text: string }> }>("get_doc", { uuid: allTypes.uuid }), (doc) => {
     expect(doc.blocks[0]?.text).toContain("CSP edit reached the hub.");
   });
+  await editor(page).evaluate((element) => {
+    const clipboard = new DataTransfer();
+    clipboard.setData("text/plain", " Trusted clipboard.\nCSP table heading\nCSP table value\nAfter HTML table");
+    clipboard.setData("text/html", "<p><strong> Trusted clipboard.</strong></p><table><tr><th>CSP table heading</th></tr><tr><td>CSP table value</td></tr></table><p>After HTML table</p>");
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }));
+  });
+  await expect(editor(page).locator(".ub-paragraph strong").filter({ hasText: "Trusted clipboard." })).toBeVisible();
+  for (const text of ["CSP table heading", "CSP table value", "After HTML table"]) {
+    await expect(editor(page).locator(":scope > p").filter({ hasText: new RegExp(`^${text}$`) })).toBeVisible();
+  }
+  await expectMcp(() => writer.call<{ blocks: Array<{ text: string }> }>("get_doc", { uuid: allTypes.uuid }), (doc) => {
+    expect(doc.blocks.some((block) => block.text.includes("Trusted clipboard."))).toBe(true);
+    for (const text of ["CSP table heading", "CSP table value", "After HTML table"]) {
+      expect(doc.blocks.some((block) => block.text === text)).toBe(true);
+    }
+  });
   await expectNoViolations(page);
+  expect(await page.evaluate(() => (window as unknown as { cspDiagramExecuted?: boolean }).cspDiagramExecuted === true)).toBe(false);
+});
+
+test("the served page blocks inline script, handlers, eval and raw DOM sinks without a default policy", { tag: "@webkit" }, async ({ browser }, info) => {
+  let deliveredPolicy: string | undefined;
+  const page = await openApp(browser, "/", {
+    contextOptions: info.project.use.hasTouch === true ? devices["iPad (gen 7)"] : {},
+    beforeNavigate: async (target) => {
+      await watchViolations(target);
+      await target.route(new URL("/", harness().appUrl).href, async (route) => {
+        const response = await route.fetch();
+        deliveredPolicy = response.headers()["content-security-policy"];
+        const body = (await response.text()).replace("</body>", `<script>window.cspInlineExecuted = true</script>
+          <img id="csp-handler-probe" src="/csp-missing-image" onerror="window.cspHandlerExecuted = true">
+          <script src="/csp-eval-fixture.js"></script></body>`);
+        await route.fulfill({ response, body });
+      });
+      await target.route("**/csp-missing-image", (route) => route.fulfill({ status: 404, contentType: "image/png", body: "" }));
+      await target.route("**/csp-eval-fixture.js", (route) => route.fulfill({ contentType: "text/javascript", body:
+        "try { eval('window.cspEvalExecuted = true'); } catch { window.cspEvalBlocked = true; } window.cspExternalLoaded = true;" }));
+    },
+  });
+  expect(deliveredPolicy).toBe(WEB_CONTENT_SECURITY_POLICY);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { cspExternalLoaded?: boolean }).cspExternalLoaded)).toBe(true);
+  await expect.poll(() => page.locator("#csp-handler-probe").evaluate((element) => (element as HTMLImageElement).complete)).toBe(true);
+  expect(await page.evaluate(() => {
+    const probe = window as unknown as {
+      cspInlineExecuted?: boolean; cspHandlerExecuted?: boolean; cspEvalExecuted?: boolean; cspEvalBlocked?: boolean;
+    };
+    return { inline: probe.cspInlineExecuted === true, handler: probe.cspHandlerExecuted === true,
+      eval: probe.cspEvalExecuted === true, evalBlocked: probe.cspEvalBlocked === true };
+  })).toEqual({ inline: false, handler: false, eval: false, evalBlocked: true });
+  const sinks = await page.evaluate(() => {
+    const trustedTypes = (window as unknown as { trustedTypes: {
+      defaultPolicy: unknown;
+      createPolicy(name: string, rules: { createHTML(value: string): string }): unknown;
+    } }).trustedTypes;
+    const blocked = (action: () => void): boolean => {
+      try { action(); return false; } catch (error) { return error instanceof TypeError; }
+    };
+    return {
+      noDefault: trustedTypes.defaultPolicy === null,
+      innerHTML: blocked(() => { document.createElement("div").innerHTML = "<strong>raw</strong>"; }),
+      svgParser: blocked(() => { new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg"/>', "image/svg+xml"); }),
+      defaultPolicy: blocked(() => { trustedTypes.createPolicy("default", { createHTML: (value) => value }); }),
+      unlistedPolicy: blocked(() => { trustedTypes.createPolicy("unlisted", { createHTML: (value) => value }); }),
+    };
+  });
+  expect(sinks).toEqual({ noDefault: true, innerHTML: true, svgParser: true, defaultPolicy: true, unlistedPolicy: true });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { cspViolations: Violation[] }).cspViolations
+    .filter((violation) => violation.blocked === "inline" && violation.directive.startsWith("script-src")).length)).toBe(2);
 });
 
 test("frame-src enforces the Figma-only boundary before a forbidden frame reaches the network", { tag: "@webkit" }, async ({ browser }, info) => {

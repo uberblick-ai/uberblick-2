@@ -35,7 +35,7 @@ it.each(["Iv23liLW6D5SqP77El3z", "invalid-client-id"])(
           ...(method === "POST" ? { body: "not JSON" } : {}),
         });
         expect(response.status, `${method} ${path}`).toBe(code);
-        expect(response.headers.get("content-type")).toBe("application/json");
+        expect(response.headers.get("content-type")).toBe("application/json; charset=utf-8");
         expect(response.headers.get("cache-control")).toBe("no-store");
         if (code === 405) expect(response.headers.get("allow")).toBe("GET");
         expect(await response.json()).toEqual(body);

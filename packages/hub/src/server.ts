@@ -143,6 +143,12 @@ function handleUnconfiguredAuthRequest(request: IncomingMessage, response: Serve
   return true;
 }
 
+function replyDefaultRequest(response: ServerResponse): Promise<never> {
+  response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+  response.end("Welcome to Hocuspocus!");
+  return Promise.reject();
+}
+
 /**
  * onAuthenticate receives headers without the TCP socket. Stamp the address
  * during upgrade, overwriting client-supplied values before authentication.
@@ -625,6 +631,7 @@ export async function createHub(config: HubConfig, options: {
       if (extension !== undefined
         ? await extension.handleRequest(request, response)
         : handleUnconfiguredAuthRequest(request, response)) return Promise.reject();
+      return replyDefaultRequest(response);
     },
 
     ...deletedRooms.hooks(),

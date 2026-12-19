@@ -171,8 +171,10 @@ export function createUberblickEditor(options: CreateEditorOptions): Editor {
     element: options.element,
     extensions,
     editable: options.editable ?? true,
-    // Omit content: ySync supplies it on the first view update. Reject unknown
-    // inserted types so the content parser cannot silently drop them.
+    // ySync supplies stored content on the first view update. A JSON placeholder
+    // avoids the framework's default empty-HTML parser under Trusted Types.
+    content: { type: "doc", content: [{ type: "paragraph" }] },
+    // Reject unknown inserted types so the content parser cannot silently drop them.
     enableContentCheck: true,
     injectCSS: false,
   });
