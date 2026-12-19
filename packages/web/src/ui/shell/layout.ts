@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { Dispatch, RefCallback, RefObject, SetStateAction } from "react";
 import { useStoredFlag } from "../hooks.js";
 
 /** Sidebar preference, persisted per browser. */
@@ -10,8 +10,8 @@ const NARROW_LAYOUT_QUERY = "(width < 80rem)";
 export interface ShellLayout {
   sidebarOpen: boolean;
   setSidebarOpen: Dispatch<SetStateAction<boolean>>;
-  hideSidebar: RefObject<HTMLButtonElement | null>;
-  restoreSidebar: RefObject<HTMLButtonElement | null>;
+  sidebarToggle: RefCallback<HTMLButtonElement>;
+  sidebarContainer: RefObject<HTMLElement | null>;
   narrowLayout: boolean;
   closeSidebarDrawer(returnFocus?: HTMLElement | null): void;
   collapsed: boolean;
@@ -46,21 +46,29 @@ function useNarrowLayout(beforeChange: (narrow: boolean) => void): boolean {
 
 export function useShellLayout(settings: boolean): ShellLayout {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const hideSidebar = useRef<HTMLButtonElement | null>(null);
-  const restoreSidebar = useRef<HTMLButtonElement | null>(null);
+  const sidebarToggleElement = useRef<HTMLButtonElement | null>(null);
+  const focusedToggle = useRef(false);
+  const sidebarToggle = useCallback((element: HTMLButtonElement | null) => {
+    // Loading panes can replace their row; keep focus on its successor.
+    if (element === null) focusedToggle.current = sidebarToggleElement.current === document.activeElement;
+    sidebarToggleElement.current = element;
+    if (element !== null && focusedToggle.current) {
+      focusedToggle.current = false;
+      element.focus({ preventScroll: true });
+    }
+  }, []);
+  const sidebarContainer = useRef<HTMLElement | null>(null);
   const drawerReturnFocus = useRef<HTMLElement | null>(null);
   const focusAfterNarrowing = useRef(false);
   const narrowLayout = useNarrowLayout((narrow) => {
     // Capture focus before switching branches unmounts the docked sidebar.
-    focusAfterNarrowing.current = narrow && hideSidebar.current
-      ?.closest('[data-slot="sidebar-container"]')
-      ?.contains(document.activeElement) === true;
+    focusAfterNarrowing.current = narrow && sidebarContainer.current?.contains(document.activeElement) === true;
     setSidebarOpen(false);
   });
   useEffect(() => {
     if (!narrowLayout || !focusAfterNarrowing.current) return;
     focusAfterNarrowing.current = false;
-    restoreSidebar.current?.focus();
+    sidebarToggleElement.current?.focus();
   }, [narrowLayout]);
   // Navigation shares this callback with editor links; keep it stable across drawer changes.
   const closeSidebarDrawer = useCallback((returnFocus: HTMLElement | null = null) => {
@@ -69,28 +77,26 @@ export function useShellLayout(settings: boolean): ShellLayout {
   }, []);
   const [collapsed, setCollapsed] = useStoredFlag(SIDEBAR_COLLAPSED_KEY, false);
   const previousCollapsed = useRef(collapsed);
-
-  // A collapse makes its initiating control inert. Transfer focus to its
-  // visible counterpart after portal focus scopes retire; initial stored
-  // preference must not steal focus.
+  // Restore focus after a collapsing sidebar retires any portaled menu;
+  // reading the initial stored preference must not steal focus.
   useEffect(() => {
     if (previousCollapsed.current === collapsed) return;
     previousCollapsed.current = collapsed;
-    if (!narrowLayout) (collapsed ? restoreSidebar : hideSidebar).current?.focus();
+    if (!narrowLayout) sidebarToggleElement.current?.focus();
   }, [collapsed, narrowLayout]);
   const restoreSidebarFocus = useCallback((event: Event) => {
     event.preventDefault();
-    const target = drawerReturnFocus.current ?? restoreSidebar.current ?? hideSidebar.current;
+    const target = drawerReturnFocus.current ?? sidebarToggleElement.current;
     drawerReturnFocus.current = null;
     target?.focus();
   }, []);
   const sidebarHidden = narrowLayout ? !sidebarOpen : collapsed;
   const sidebarName = settings ? "sidebar" : "document list";
   const sidebarToggleLabel = `${sidebarHidden ? "Show" : "Hide"} ${sidebarName}`;
-  const sidebarCloseLabel = narrowLayout ? `Close ${sidebarName}` : sidebarToggleLabel;
+  const sidebarCloseLabel = `Close ${sidebarName}`;
 
   return {
-    sidebarOpen, setSidebarOpen, hideSidebar, restoreSidebar, narrowLayout,
+    sidebarOpen, setSidebarOpen, sidebarToggle, sidebarContainer, narrowLayout,
     closeSidebarDrawer, collapsed, setCollapsed, restoreSidebarFocus,
     sidebarHidden, sidebarName, sidebarToggleLabel, sidebarCloseLabel,
   };

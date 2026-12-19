@@ -14,6 +14,7 @@ import { formatTimestamp, useTimestampClock } from "../ui/timestamps.js";
 import { PickerList } from "../ui/PickerList.js";
 import { useTagCatalog } from "../ui/tags.js";
 import { Button } from "../ui/shadcn/button.js";
+import { PaneSidebarToggle } from "../ui/shell/PaneSidebarToggle.js";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/shadcn/popover.js";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/shadcn/tabs.js";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/shadcn/tooltip.js";
@@ -388,7 +389,10 @@ export function DocumentList({
         if (option !== undefined) updateState({ mode: option });
       }}>
         <header className="ub-page-header">
-          <h1 className="ub-title ub-docs-heading">All documents</h1>
+          <div className="ub-pane-first-row ub-pane-title-row">
+            <PaneSidebarToggle />
+            <h1 className="ub-title ub-docs-heading">All documents</h1>
+          </div>
           <DocumentTypeTabs entries={entries} received={status.hasReceivedServerState} />
         </header>
         <TabsContent value={mode} tabIndex={-1} className="ub-docs-panel">

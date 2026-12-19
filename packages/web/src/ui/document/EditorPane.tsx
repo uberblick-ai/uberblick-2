@@ -75,6 +75,7 @@ import type { DocumentActionProps } from "./DocChrome.js";
 import { threadIdFromActivation, threadIdFromTarget } from "../comments/threads.js";
 import type { SelectThread, ThreadView } from "../comments/threads.js";
 import { Button } from "../shadcn/button.js";
+import { PaneSidebarToggle } from "../shell/PaneSidebarToggle.js";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -142,7 +143,10 @@ export function PaneNotice({
 }): ReactElement {
   return (
     <section className={`ub-pane${documentLayout ? " ub-page-pane ub-document-pane" : ""}`}>
-      <div className="ub-column">{children}</div>
+      <div className="ub-column">
+        <div className="ub-pane-first-row ub-pane-notice-row"><PaneSidebarToggle /></div>
+        {children}
+      </div>
     </section>
   );
 }
@@ -1097,23 +1101,24 @@ export function EditorPane({
   return (
     <section className="ub-pane ub-page-pane ub-document-pane" ref={pane}
       inert={historyActive} style={historyActive ? { display: "none" } : undefined}>
-      {(threads.length > 0 || hasReplyDrafts) && onToggleThreads !== undefined && (
-        <Button variant="plain" size="custom"
-          type="button"
-          className="ub-threads-toggle ub-pane-threads-toggle hidden max-xl:inline-flex items-center gap-[0.35rem] [font-family:inherit] [font-weight:inherit] ub-type-caption text-secondary-foreground whitespace-nowrap"
-          aria-expanded={threadsOpen}
-          aria-controls="ub-rail"
-          onClick={onToggleThreads}
-        >
-          Comments <span className="ub-muted">{openThreads}</span>
-        </Button>
-      )}
       <div className="ub-column">
         {archived && (
           <ArchivedBanner actions={actions} title={actionTitle || meta?.title || "Untitled"} decision={decision} topicArchived={topicArchived} recordSummary={deleteRecordSummary} />
         )}
         {/* Keep document kind, tags and revision above the title. */}
         <DocMetaLine
+          sidebarToggle={!historyActive && <PaneSidebarToggle />}
+          commentsToggle={(threads.length > 0 || hasReplyDrafts) && onToggleThreads !== undefined && (
+            <Button variant="plain" size="custom"
+              type="button"
+              className="ub-threads-toggle ub-pane-threads-toggle hidden max-xl:inline-flex shrink-0 items-center gap-[0.35rem] [font-family:inherit] [font-weight:inherit] ub-type-caption text-secondary-foreground whitespace-nowrap"
+              aria-expanded={threadsOpen}
+              aria-controls="ub-rail"
+              onClick={onToggleThreads}
+            >
+              Comments <span className="ub-muted">{openThreads}</span>
+            </Button>
+          )}
           connection={connection}
           catalogConnection={catalogConnection}
           canCleanupTags={canCleanupTags}

@@ -1,6 +1,6 @@
 /**
  * Trimmed shadcn Sidebar keeps controlled offcanvas, mobile Sheet and desktop
- * gap. Retain localStorage preference and paired-control focus handoff;
+ * gap. Retain localStorage preference and pane-toggle focus return;
  * upstream cookie and Cmd+B would conflict with them and editor bold. Mobile
  * state stays separate and unsaved. Omit unused
  * icon/rail/tooltip/Slot/variant helpers. MIT source:
@@ -53,10 +53,7 @@ export function SidebarProvider({
         data-state={open ? "expanded" : "collapsed"}
         className={cn(
           "relative flex min-h-0 flex-1",
-          // Keep scrolling content below the narrow opener; docked collapse uses an inset.
-          "max-xl:[&>.ub-pane]:mt-11 [@media(any-pointer:coarse)]:max-xl:[&>.ub-pane]:mt-14 max-xl:[&>.ub-page-pane]:[--pane-document-inset:1rem] max-xl:[&>.ub-page-pane]:[--document-rail-gap:1rem] xl:data-[sidebar-collapsed=true]:[&>.ub-page-pane]:[--pane-document-inset:4rem]",
-          // Keep the pane's Threads control above its scrollport too.
-          "[&_.ub-pane-threads-toggle]:absolute [&_.ub-pane-threads-toggle]:top-3 [&_.ub-pane-threads-toggle]:z-4 [&_.ub-pane-threads-toggle]:self-end",
+          "max-xl:[&>.ub-page-pane]:[--pane-document-inset:1rem] max-xl:[&>.ub-page-pane]:[--document-rail-gap:1rem]",
           className,
         )}
         {...props}
@@ -117,7 +114,7 @@ export function Sidebar({
         aria-hidden={!open}
         inert={!open}
         className={cn(
-          "absolute inset-y-0 left-0 z-5 flex w-(--sidebar-width) flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[left] duration-[180ms] ease-[ease] group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] group-data-[collapsible=offcanvas]:pointer-events-none group-data-[collapsible=offcanvas]:[&_.ub-sidebar-hide]:invisible motion-reduce:transition-none",
+          "absolute inset-y-0 left-0 z-5 flex w-(--sidebar-width) flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[left] duration-[180ms] ease-[ease] group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] group-data-[collapsible=offcanvas]:pointer-events-none motion-reduce:transition-none",
           className,
         )}
       >
@@ -128,7 +125,7 @@ export function Sidebar({
 }
 
 export function SidebarHeader({ className, ...props }: ComponentProps<"div">): ReactElement {
-  return <div data-slot="sidebar-header" data-sidebar="header" className={cn("flex min-w-0 shrink-0 flex-col gap-2 p-2", className)} {...props} />;
+  return <div data-slot="sidebar-header" data-sidebar="header" className={cn("flex min-w-0 shrink-0 flex-col gap-2 p-2 group-data-[mobile=true]/sidebar:pr-12 [@media(any-pointer:coarse)]:group-data-[mobile=true]/sidebar:pr-15", className)} {...props} />;
 }
 
 export function SidebarContent({ className, ...props }: ComponentProps<"div">): ReactElement {

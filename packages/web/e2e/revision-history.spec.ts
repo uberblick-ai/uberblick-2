@@ -1417,11 +1417,31 @@ test.describe("document history through ub open", () => {
       await expect(historicalEditor(shared)).not.toContainText("Newer content.");
       await expect(earlierSide(shared)).toContainText(before);
     };
+    const heldMessages: Array<() => void> = [];
+    let holdLiveDocument = true;
     const shared = await openApp(browser, copiedRevision, {
       contextOptions: { viewport: { width: 1440, height: 900 } },
-      beforeNavigate: async opened => { await serveHistory(opened, revisions, states); },
+      beforeNavigate: async opened => {
+        await opened.routeWebSocket("**", socket => {
+          const server = socket.connectToServer();
+          server.onMessage(message => {
+            if (holdLiveDocument) heldMessages.push(() => socket.send(message));
+            else socket.send(message);
+          });
+        });
+        await serveHistory(opened, revisions, states);
+      },
       readySelector: ".ub-revision-pane",
     });
+    await expect.poll(() => heldMessages.length).toBeGreaterThan(0);
+    await expect(shared.locator(".ub-pane:visible")).toHaveCount(1);
+    await expect(shared.locator(".ub-pane-sidebar-toggle")).toHaveCount(1);
+    await expect(shared.locator(".ub-pane-sidebar-toggle")).toBeVisible();
+    holdLiveDocument = false;
+    for (const deliver of heldMessages.splice(0)) deliver();
+    await expect(shared.locator(".ub-document-pane:not(.ub-revision-pane) .ub-editor .ProseMirror")).toHaveCount(1);
+    await expect(shared.locator(".ub-pane:visible")).toHaveCount(1);
+    await expect(shared.locator(".ub-pane-sidebar-toggle")).toHaveCount(1);
     await assertComparison(shared, "Predecessor content.");
     await shared.reload();
     await assertComparison(shared, "Predecessor content.");
@@ -2008,7 +2028,7 @@ test.describe("document history through ub open", () => {
       await page.emulateMedia({ colorScheme: scheme });
       const geometry = await header.locator(".ub-revision-heading").evaluate(heading => {
         const title = heading.querySelector(".ub-revision-title-text:not([aria-hidden])");
-        const button = heading.querySelector("button");
+        const button = heading.querySelector(".ub-revision-restore");
         const label = button?.querySelector("span");
         if (title === null || button === null || label == null) throw new Error("Revision title and restore must be shown");
         const titleBox = title.getBoundingClientRect();
@@ -2235,7 +2255,7 @@ test.describe("document history through ub open", () => {
       { id: "earliest", title: "Kickoff notes", author: null, startedAt: null, endedAt: now - 7_200_000 },
     ], {
       latest: savedState(uuid, title, "Latest content."),
-      reviewed: savedState(uuid, title, "Reviewed content."),
+      reviewed: savedState(uuid, title, `Reviewed content. ${"The history body scrolls beneath its first row. ".repeat(120)}`),
       earliest: savedState(uuid, "Kickoff notes", "Earliest content."),
     });
     await previous(page);
@@ -2271,6 +2291,61 @@ test.describe("document history through ub open", () => {
     const restore = page.getByRole("button", { name: "Restore this version", exact: true });
     await expect(restore).toBeEnabled();
     await expect(page.locator(".ub-revision-header")).toHaveCSS("position", "sticky");
+    await page.evaluate(() => document.fonts.ready);
+    await page.locator(".ub-body").evaluate(async (body) => {
+      await Promise.all(body.getAnimations({ subtree: true }).filter(animation => animation instanceof CSSTransition)
+        .map(animation => animation.finished.catch(() => undefined)));
+    });
+    const readToggle = () => page.locator(".ub-revision-pane").evaluate((pane) => {
+      const row = pane.querySelector(".ub-pane-first-row");
+      const toggle = row?.querySelector(".ub-pane-sidebar-toggle");
+      const title = row?.querySelector(".ub-revision-title");
+      const header = pane.querySelector(".ub-revision-header");
+      if (!row || !toggle || !title || !header) throw new Error("e2e: revision header needs its sidebar toggle");
+      const p = pane.getBoundingClientRect();
+      const r = row.getBoundingClientRect();
+      const t = toggle.getBoundingClientRect();
+      const h = header.getBoundingClientRect();
+      const backing = getComputedStyle(header, "::before");
+      const ground = getComputedStyle(header);
+      return { toggleInset: t.left - p.left, titleInset: title.getBoundingClientRect().left - p.left,
+        toggleCenter: t.top + t.height / 2, rowCenter: r.top + r.height / 2,
+        clear: t.right <= title.getBoundingClientRect().left,
+        reached: toggle.contains(document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2)),
+        backed: h.left + Number.parseFloat(backing.left) <= t.left && backing.backgroundImage === ground.backgroundImage
+          && backing.backgroundImage !== "none" && backing.backgroundColor === ground.backgroundColor,
+        scrollTop: pane.scrollTop };
+    });
+    const firstRow = await readToggle();
+    expect(firstRow.toggleCenter).toBeCloseTo(firstRow.rowCenter, 1);
+    expect(firstRow.clear).toBe(true);
+    expect(firstRow.reached).toBe(true);
+    expect(firstRow.backed).toBe(true);
+    if ((page.viewportSize()?.width ?? 0) >= 1280) {
+      await expect(page.locator(".ub-list .ub-sidebar-hide")).toHaveCount(0);
+      for (const expanded of [false, true]) {
+        await page.locator(".ub-pane-sidebar-toggle").click();
+        await expect(page.locator(".ub-pane-sidebar-toggle")).toHaveAttribute("aria-expanded", String(expanded));
+        await page.locator(".ub-body").evaluate(async (body) => {
+          await Promise.all(body.getAnimations({ subtree: true }).filter(animation => animation instanceof CSSTransition)
+            .map(animation => animation.finished.catch(() => undefined)));
+        });
+        const toggled = await readToggle();
+        expect(toggled.toggleInset).toBeCloseTo(firstRow.toggleInset, 1);
+        expect(toggled.titleInset).toBeCloseTo(firstRow.titleInset, 1);
+        expect(toggled.toggleCenter).toBeCloseTo(firstRow.toggleCenter, 1);
+        expect(toggled.clear).toBe(true);
+        expect(toggled.reached).toBe(true);
+        await expect(page.locator(".ub-pane-sidebar-toggle")).toBeFocused();
+      }
+    }
+    await page.locator(".ub-revision-pane").evaluate((pane) => { pane.scrollTop = 200; });
+    await expect.poll(async () => (await readToggle()).scrollTop).toBe(200);
+    const sticky = await readToggle();
+    expect(sticky.toggleCenter).toBeCloseTo(sticky.rowCenter, 1);
+    expect(sticky.reached).toBe(true);
+    expect(sticky.backed).toBe(true);
+    await page.locator(".ub-revision-pane").evaluate((pane) => { pane.scrollTop = 0; });
     await showHistoryList(page);
     await expect(reviewed).toContainText("renamed");
     await expect(list.getByRole("button", { name: /Ben via Claude/ })).not.toContainText("renamed");

@@ -1,0 +1,3 @@
+// WebKit needs one spare pixel after resize to keep the live touch width at 44px.
+export const ACTION_CLASSES = "group/actions flex w-6 h-11 items-center justify-end rounded-(--radius-sm) border-0 bg-transparent p-0 text-(--muted-foreground) hover:text-foreground data-[state=open]:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1 [@media(any-pointer:coarse)]:w-[45px]";
+export const ACTION_FACE_CLASSES = "ub-actions-face flex size-6 shrink-0 items-center justify-center rounded-(--radius-sm) border border-transparent group-hover/actions:border-(--border) group-hover/actions:bg-secondary group-data-[state=open]/actions:border-(--border) group-data-[state=open]/actions:bg-secondary";
