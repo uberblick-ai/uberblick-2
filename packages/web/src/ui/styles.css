@@ -1823,7 +1823,7 @@ h6.ub-heading {
 .ub-chart-screen.ub-chart-sized:not(.ub-chart-panels) { height: var(--chart-height); aspect-ratio: auto; min-height: 0; max-height: none; }
 .ub-chart-panels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(150px, var(--chart-panel-min-width, 0px))), 1fr));
   gap: 1rem 0.75rem;
   aspect-ratio: auto;
   min-height: 0;
