@@ -2,6 +2,15 @@ import { afterAll, afterEach, beforeAll } from "vitest";
 import { cleanup } from "./react-render.js";
 import { cleanupTestResources } from "./test-cleanup.js";
 
+// Whole-app fixtures default to desktop; jsdom's fixed 1024px screen is narrow.
+// Responsive tests override matchMedia to exercise their own layout states.
+const matchMedia = window.matchMedia.bind(window);
+window.matchMedia = (query) => {
+  const result = matchMedia(query);
+  if (query === "(width < 80rem)") Object.defineProperty(result, "matches", { value: false });
+  return result;
+};
+
 // Vitest does not expose global hooks, so Testing Library's automatic setup
 // cannot register these. Cleanup runs even when an assertion throws.
 const reactGlobal = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
