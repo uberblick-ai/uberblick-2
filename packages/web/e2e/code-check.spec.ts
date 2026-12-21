@@ -73,7 +73,6 @@ async function expectPathsContained(group: Locator, expected: readonly string[])
     const row = rows.nth(index);
     const text = row.locator(".ub-code-check-path-text");
     await expect(row.locator(".sr-only")).toHaveText(fullPath);
-    // biome-ignore lint/performance/useDomNodeTextContent: This assertion checks the rendered path abbreviation rather than hidden source text.
     const shown = await text.innerText();
     if (shown !== fullPath) {
       expect(shown).toMatch(/^…\//);
