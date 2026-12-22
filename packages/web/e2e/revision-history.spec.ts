@@ -5241,7 +5241,8 @@ test.describe("document history through ub open", () => {
     const renamed = revisions.filter({ hasText: "Rename author" });
     await expect(renamed).toContainText("renamed");
     await expect(middle).not.toContainText("renamed");
-    expect(snapshotReads).toEqual(["latest", "middle"]);
+    // The selected snapshot and its predecessor are requested together, in either order.
+    expect([...snapshotReads].sort()).toEqual(["latest", "middle"]);
     await expect(revisions.filter({ hasText: "Latest author" })).toContainText("renamed");
     await activateControl(middle);
     await expect(historicalEditor(page)).toContainText("Middle content.");
