@@ -5,6 +5,20 @@ first. The first paragraph of each release is its summary; uberblick.ai shows
 the five newest. Upgrade steps appear only when a release needs more than
 updating the client and the hub.
 
+## v0.4.21 — 2026-12-22
+
+A calmer page frame: a narrower sidebar with its open and close button outside it, and steadier reading in document history.
+
+### Improved
+
+- The button that opens and closes the sidebar sits at the start of the page's first row, in the same place whether the sidebar is open or hidden. On narrow windows, Comments with its count moves to the end of that row (#2778).
+- The sidebar is narrower, which leaves more room for the page (#2779).
+
+### Fixed
+
+- Switching Collapse unchanged in document history keeps the row you are reading in place while the other rows move, including when charts and drawings further down are still loading (#2785).
+- Pressing Home right after focusing the editor keeps the caret at the start of the document, so what you type next goes there (#2789).
+
 ## v0.4.20 — 2026-12-10
 
 Agent memories you can trace: tools that write memories and nothing else, scope by runtime, operating system and session, the source and last confirmation of each memory, and a review state people set. Archives also hold against concurrent edits from other copies.
