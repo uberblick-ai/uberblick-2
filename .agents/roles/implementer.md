@@ -57,11 +57,21 @@ the root cause once, in the shared code, not in the one caller that showed it.
 A known limit accepted under the
 [review protocol](../protocols/review-protocol.md#findings) gets its
 `known limit:` comment where it lives. Run
-focused checks while editing. Before handoff, wait for the pull request's
-required checks at the final head (`gh pr checks <n> --required --watch`) and
-treat each failure as the [integrator's CI gate](../protocols/integration.md#gate-mechanics)
-does, re-running where it allows: fix a branch failure, and record one that
-main's `CI` run or an open flake issue shows the same way as a real
+focused checks while editing. Before handoff, resolve the pull request's final
+`headRefOid` (`gh pr view <n> --json headRefOid`) and find its `CI` workflow run
+(`gh run list --workflow ci.yml --event pull_request --commit <sha> --json databaseId,attempt,status,conclusion`).
+Wait for that run to complete (`gh run watch <run-id> --exit-status`). Re-read
+its attempt and status after waiting; if a newer attempt is not complete, wait
+for it too. Then confirm that every required context named by the
+[integrator's CI gate](../protocols/integration.md#gate-mechanics) concluded
+`success` at that head (`gh pr checks <n> --required --json name,state,bucket`;
+each named context must be present with state `SUCCESS`). Re-check `headRefOid`
+and restart verification if it changed. A missing, pending, cancelled or any
+other non-success context is unverified, including a runnerless cancellation
+printed as `fail` with exit zero. A required-checks watch's exit status never
+establishes that the contexts passed. Treat unverified contexts and failures as
+that gate does, re-running where it allows: fix a branch failure, and record one
+that main's `CI` run or an open flake issue shows the same way as a real
 environmental limitation rather than replacing a failed check with a claim.
 
 Where the contract conflicts with the code, is unsafe, forces unnecessary
