@@ -726,11 +726,16 @@ for (const { touch, appearance } of [
         element.dispatchEvent(new ClipboardEvent("copy", { clipboardData: clipboard, bubbles: true, cancelable: true }));
         return {
           text: clipboard.getData("text/plain"),
-          htmlText: new DOMParser().parseFromString(clipboard.getData("text/html"), "text/html").body.textContent,
+          html: clipboard.getData("text/html"),
         };
       });
       expect(copied.text).toBe("prose reference");
-      expect(copied.htmlText).toBe("prose reference");
+      const clipboardReader = await page.context().newPage();
+      try {
+        // Inspect copied HTML outside the origin whose policy rejects raw parser input.
+        expect(await clipboardReader.evaluate((html) => new DOMParser().parseFromString(html, "text/html").body.textContent, copied.html))
+          .toBe("prose reference");
+      } finally { await clipboardReader.close(); }
       for (const link of [prose, cell]) {
         await activateControl(link, { touch });
         await expect(page).toHaveURL(new RegExp(`/${target.uuid}$`));

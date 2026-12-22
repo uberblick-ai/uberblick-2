@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { HUB_ORIGIN_ROUTES } from "./lib/hub-origin-security.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const settings = {
@@ -43,15 +44,32 @@ test("QEMU setup runs an explicitly versioned and digest-pinned privileged image
 	assert.match(qemu, /^ {10}image: (?:docker\.io\/)?tonistiigi\/binfmt:qemu-v[\w.-]+@sha256:[a-f0-9]{64}$/m);
 });
 
-test("web deployment imports the generated policy for the app and its deep-link fallback", () => {
+test("web deployment applies the generated headers before every route and on Caddy errors", () => {
 	const caddyfile = readFileSync(join(root, "Caddyfile"), "utf8");
-	assert.match(caddyfile, /handle \{\s+import \/etc\/caddy\/uberblick-csp\.caddy\s+root \* \/srv\s+try_files \{path\} \/index\.html\s+file_server\s+\}/);
+	assert.match(caddyfile, /\{\$WEB_SITE\} \{\s+import \/etc\/caddy\/uberblick-csp\.caddy/);
+	assert.match(caddyfile, /handle_errors \{\s+import \/etc\/caddy\/uberblick-csp\.caddy\s+header Content-Type "text\/plain; charset=utf-8"/);
+	assert.match(caddyfile, /handle \{\s+root \* \/srv\s+try_files \{path\} \/index\.html\s+file_server\s+\}/);
 	assert.doesNotMatch(caddyfile, /figma\.com/);
 	assert.ok(!caddyfile.includes("Content-Security-Policy-Report-Only"));
 	assert.doesNotMatch(caddyfile, /header\s+Content-Security-Policy\s/);
 	assert.ok(readFileSync(join(root, "Dockerfile.hub-release"), "utf8").includes(
 		"COPY --from=build /out/web/uberblick-csp.caddy /etc/caddy/uberblick-csp.caddy",
 	));
+});
+
+test("the live origin sweep enumerates every hub and MCP route and Caddy handler", () => {
+	for (const file of ["http.ts", "hub-claim.ts", "access-management.ts", "credential-renewal.ts",
+		"oauth-authorization.ts", "oauth-token.ts", "oauth-registration.ts"]) {
+		const source = readFileSync(join(root, "packages/hub/src", file), "utf8");
+		for (const [, path] of source.matchAll(/"(\/(?:auth|oauth)\/[a-z/-]+)"/g)) {
+			assert.ok(HUB_ORIGIN_ROUTES.includes(path), `the live security sweep must cover ${path}`);
+		}
+	}
+	const caddyfile = readFileSync(join(root, "Caddyfile"), "utf8");
+	for (const [, matcher] of caddyfile.matchAll(/\bhandle (\/[^\s]+) \{/g)) {
+		assert.ok(HUB_ORIGIN_ROUTES.some(path => matcher.endsWith("*")
+			? path.startsWith(matcher.slice(0, -1)) : path === matcher), `the live security sweep must cover ${matcher}`);
+	}
 });
 
 test("web serves public runtime configuration uncached ahead of the SPA fallback", () => {

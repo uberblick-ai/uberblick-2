@@ -13,7 +13,8 @@ describe("web Content-Security-Policy", () => {
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
       "img-src 'self' data: https://avatars.githubusercontent.com; font-src 'self'; connect-src 'self' https://www.figma.com; " +
       "frame-src https://embed.figma.com https://www.figma.com; object-src 'none'; " +
-      "base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; " +
+      "require-trusted-types-for 'script'; trusted-types uberblick-icons uberblick-ablauf ProseMirrorClipboard",
     );
     expect(FIGMA_PROVIDER.hosts).toEqual(["www.figma.com", "figma.com"]);
     expect(WEB_CONTENT_SECURITY_POLICY.split(/[; ]+/)).not.toContain("https://figma.com");

@@ -52,7 +52,7 @@ function buildStampPlugin(contentSecurityPolicy: string): Plugin {
       this.emitFile({
         type: "asset",
         fileName: "uberblick-csp.caddy",
-        source: `header Content-Security-Policy ${JSON.stringify(contentSecurityPolicy)}\n`,
+        source: `header {\nContent-Security-Policy ${JSON.stringify(contentSecurityPolicy)}\nX-Content-Type-Options nosniff\ndefer\n}\n`,
       });
     },
   };

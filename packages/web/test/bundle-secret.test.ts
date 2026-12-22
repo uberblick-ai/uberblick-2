@@ -155,7 +155,7 @@ describe("the built web bundle", () => {
 
   it("emits the provider-derived enforcing policy the web image imports", () => {
     expect(readFileSync(join(outDir, "uberblick-csp.caddy"), "utf8")).toBe(
-      `header Content-Security-Policy ${JSON.stringify(WEB_CONTENT_SECURITY_POLICY)}\n`,
+      `header {\nContent-Security-Policy ${JSON.stringify(WEB_CONTENT_SECURITY_POLICY)}\nX-Content-Type-Options nosniff\ndefer\n}\n`,
     );
   });
 
