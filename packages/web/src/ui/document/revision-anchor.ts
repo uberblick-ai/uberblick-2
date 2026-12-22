@@ -1,6 +1,7 @@
 import { alignRevisionSides } from "../../editor/revision-split.js";
 import type { Editor } from "@tiptap/core";
 import type { RevisionRow } from "../../editor/revision-split.js";
+import { layoutTop } from "./revision-motion.js";
 
 export interface RevisionComparisonView {
   readonly model: { rows: readonly RevisionRow[] };
@@ -13,8 +14,8 @@ export interface RevisionComparisonView {
 export interface RevisionRowHold {
   /** Correct the settled layout before row motion is applied. */
   align: () => { key: string; top: number } | null;
-  /** Keep correcting while drawings and row motion settle. */
-  follow: () => void;
+  /** Keep correcting while drawings and row motion settle; `moved` runs after each correction. */
+  follow: (moved: () => void) => void;
   stop: () => void;
 }
 
@@ -81,7 +82,9 @@ export function holdRevisionRow(pane: HTMLElement, header: HTMLElement, comparis
     // A bar replacing a partly hidden row must be reachable below the header.
     const top = replacement.fold !== undefined && !originalFold ? Math.max(originalTop, line) : originalTop;
     if (comparison.before !== undefined) alignRevisionSides(comparison.before.view, comparison.after.view);
-    pane.scrollTop += target.getBoundingClientRect().top - top;
+    // Undrawn content can leave too little room to scroll, so the held row slides
+    // as well. Its shown position would hide that until the slide is under way.
+    pane.scrollTop += layoutTop(target) - top;
     return { key, top };
   };
   const sides = comparison.before === undefined ? [side] : [comparison.before.view.dom, side];
@@ -99,15 +102,17 @@ export function holdRevisionRow(pane: HTMLElement, header: HTMLElement, comparis
     return (animation.playState === "running" || animation.playState === "paused") && target instanceof Element
       && target.matches(".ub-revision-row-start, .ub-revision-row, .ub-revision-row-end, .ub-revision-ghost");
   });
-  const tick = (): void => {
+  const tick = (moved: () => void): void => {
+    const before = pane.scrollTop;
     if (align() === null) return;
+    if (pane.scrollTop !== before) moved();
     const nextHeight = pane.scrollHeight;
     const nextScroll = pane.scrollTop;
     stable = nextHeight === height && Math.abs(nextScroll - scroll) < 0.5 ? stable + 1 : 0;
     height = nextHeight;
     scroll = nextScroll;
     if (!pendingDrawings() && !movingRows() && stable >= 2) { stop(); return; }
-    frame = requestAnimationFrame(tick);
+    frame = requestAnimationFrame(() => tick(moved));
   };
-  return { align, follow: () => { if (!stopped) { cancelAnimationFrame(frame); frame = requestAnimationFrame(tick); } }, stop };
+  return { align, follow: (moved) => { if (!stopped) { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => tick(moved)); } }, stop };
 }
