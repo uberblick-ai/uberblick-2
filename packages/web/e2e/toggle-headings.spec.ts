@@ -320,6 +320,21 @@ test("typing and removing the marker keeps a heading editable and navigation out
     .toBe("Edit marker");
 });
 
+test("Home right after focus keeps the caret at the document start for the next key", { tag: "@webkit" }, async ({ browser }, info) => {
+  const session = writer();
+  const touch = info.project.use.hasTouch === true;
+  const created = await create(session, [{ type: "paragraph", text: "First line" }]);
+  const page = await open(browser, created.uuid, touch);
+  const paragraph = block(page, created, 0);
+  await placeCaretIn(paragraph, { touch });
+  // Keep the focus-reset window open without delaying native input or timers.
+  await page.clock.setFixedTime(new Date());
+  await editor(page).evaluate(element => { element.blur(); element.focus(); });
+  await page.keyboard.press(keys.lineStart);
+  await page.keyboard.press("X");
+  await expect(paragraph).toHaveText("XFirst line");
+});
+
 for (const path of ["keydown", "beforeinput"] as const) {
   test(`native Home before selectionchange deletes the toggle marker through ${path}`, { tag: "@webkit" }, async ({ browser }, info) => {
     const session = writer();
