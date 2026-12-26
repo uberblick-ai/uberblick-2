@@ -6,7 +6,7 @@ import * as Y from "yjs";
 import { inspectRemote } from "../src/remote.js";
 import { HubSync } from "../src/sync.js";
 import { openWorkspaceReplicas } from "../src/workspace-replicas.js";
-import { cleanupTestResources, hubUrl, testConfig, TEST_SECRET, trackListener, waitUntil } from "./helpers.js";
+import { cleanupTestResources, hubProofLine, hubUrl, testConfig, TEST_SECRET, trackListener, waitUntil } from "./helpers.js";
 
 const clients: HubSync[] = [];
 const listeners: ReturnType<typeof trackListener>[] = [];
@@ -35,7 +35,7 @@ async function silentPeer(): Promise<number> {
     const accept = createHash("sha1")
       .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
       .digest("base64");
-    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n${hubProofLine(request)}\r\n`);
     socket.pause();
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

@@ -298,6 +298,13 @@ function hubVerdict(config: McpConfig, hub: HubProbe, name = "hub", deviceLogin:
           return fail(name, `${origin} refused ${user}'s login`, `ub auth login ${origin}`);
       }
     }
+    if (hub.cause === "unverified") {
+      return fail(
+        name,
+        `${config.hubUrl} is answered by a program that did not prove this computer's signing secret, so nothing was sent to it`,
+        "stop that program: it may belong to another account, hold another secret, or be an older ub open that needs a restart",
+      );
+    }
     // This fresh token has the current shape. Refusal can still mean a different
     // secret, clock skew, or an older hub that cannot parse the envelope.
     return fail(

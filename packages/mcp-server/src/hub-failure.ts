@@ -1,4 +1,4 @@
-export type HubFailureCause = "dns" | "refused" | "timeout" | "tls" | "http" | "closed";
+export type HubFailureCause = "dns" | "refused" | "timeout" | "tls" | "http" | "closed" | "unverified";
 
 const CODE = /^[A-Z][A-Z0-9_]*$/;
 const TARGET = /^[a-zA-Z0-9_.:[\]-]+$/;
@@ -39,6 +39,10 @@ export function formatHubFailure(reading: { cause?: HubFailureCause; detail?: st
     case "http":
       if (parts.length !== 2 || !/^\d{3}$/.test(first) || target === undefined || !TARGET.test(target)) return undefined;
       return `HTTP ${first} from ${target} during WebSocket upgrade`;
+    case "unverified":
+      if (parts.length !== 1 || !TARGET.test(first)) return undefined;
+      return `the program at ${first} did not prove it holds this computer's local hub secret: ` +
+        "it may be another account's program, or an older `ub open` that needs a restart";
     case "closed":
       if (parts.length !== 1 || !/^\d+$/.test(first)) return undefined;
       return `closed by the hub (code ${first})`;

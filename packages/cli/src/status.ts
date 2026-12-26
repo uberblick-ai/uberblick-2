@@ -249,7 +249,7 @@ function connectionText(report: StatusReport): string {
     case "connecting": return "no answer yet";
     case "update-required": return olderHub(hub)
       ? "refused: the hub runs an older Uberblick" : "refused: the hub needs a newer Uberblick";
-    case "auth-failed": return hub.cause === "closed" ? formatHubFailure(hub) ?? "refused" : "refused";
+    case "auth-failed": return hub.cause === "closed" || hub.cause === "unverified" ? formatHubFailure(hub) ?? "refused" : "refused";
     default: return formatHubFailure(hub) ?? "hub does not answer";
   }
 }
@@ -275,6 +275,7 @@ const UNREACHABLE_CAUSES: Record<NonNullable<SyncStatus["hub"]["cause"]>, string
   tls: "TLS failed",
   http: "HTTP upgrade failed",
   closed: "connection closed",
+  unverified: "hub did not prove the local secret",
 };
 
 export function renderStatus(

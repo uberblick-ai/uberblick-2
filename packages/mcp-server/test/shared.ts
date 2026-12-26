@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { ChildProcess } from "node:child_process";
+import type { IncomingMessage } from "node:http";
 import type { Server, Socket } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { HUB_PROOF_HEADER, hubUpgradeAnswer } from "@uberblick/hub/hub-proof";
 import { getDirectoryEntry } from "@uberblick/schema";
 import type { DirectoryEntry } from "@uberblick/schema";
 import type { McpConfig } from "../src/config.js";
@@ -130,6 +132,16 @@ export function directoryStub(instance: { readonly replicas: Replicas }, uuid: s
 
 /** The hub's HMAC secret in tests. Never a valid token itself. */
 export const TEST_SECRET = "test-hmac-secret-for-the-mcp-server";
+
+/**
+ * The header line a loopback hub holding `secret` adds to its 101 answer, for
+ * stand-in hubs that write the upgrade response themselves.
+ */
+export function hubProofLine(request: IncomingMessage, secret: string = TEST_SECRET): string {
+  hubUpgradeAnswer(secret).stamp(request);
+  const proof = request.headers[HUB_PROOF_HEADER];
+  return typeof proof === "string" ? `${HUB_PROOF_HEADER}: ${proof}\r\n` : "";
+}
 /** The workspace under test. A uuid, like every real workspace id. */
 export const WORKSPACE = "9c1f0b4a-6d27-4e83-9b5a-1f2e3d4c5b6a";
 

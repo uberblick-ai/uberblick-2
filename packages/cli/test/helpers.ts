@@ -23,13 +23,14 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
+import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inject } from "vitest";
 import { waitUntil as waitForCondition } from "../../mcp-server/test/lifecycle.js";
 import { findProjectConfig } from "@uberblick/mcp-server/project-binding";
+import { HUB_PROOF_HEADER, signHubProof } from "@uberblick/hub/hub-proof";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -465,4 +466,44 @@ export async function waitUntil(
   timeoutMs = WAIT_TIMEOUT_MS,
 ): Promise<void> {
   await waitForCondition(label, predicate, timeoutMs);
+}
+
+/** Resolve with everything a socket sends up to and including the end of its HTTP head. */
+function readHead(socket: Socket): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    let head = Buffer.alloc(0);
+    const onData = (chunk: Buffer): void => {
+      head = Buffer.concat([head, chunk]);
+      if (!head.includes("\r\n\r\n")) return;
+      socket.off("data", onData);
+      socket.pause();
+      resolve(head);
+    };
+    socket.on("data", onData);
+    socket.once("close", () => reject(new Error("closed before its HTTP head")));
+  });
+}
+
+/**
+ * Pipe a client to a loopback hub as a TCP proxy holding the hub's secret
+ * would. The hub's proof names the address the hub was reached on, so a
+ * proxy on another port re-signs it for its own address.
+ */
+export function pipeThroughProvingProxy(socket: Socket, upstream: Socket, secret: string): void {
+  void (async () => {
+    const request = await readHead(socket);
+    const challenge = /^x-uberblick-hub-challenge:\s*(\S+)\r$/im.exec(request.toString("latin1"))?.[1] ?? "";
+    upstream.write(request);
+    socket.resume();
+    socket.pipe(upstream);
+    const answer = await readHead(upstream);
+    const proof = signHubProof(secret, { challenge, address: socket.localAddress ?? "", port: socket.localPort ?? 0 });
+    const rewritten = answer.toString("latin1").replace(
+      new RegExp(`^${HUB_PROOF_HEADER}:[^\r]*\r$`, "im"),
+      `${HUB_PROOF_HEADER}: ${proof ?? ""}\r`,
+    );
+    socket.write(Buffer.from(rewritten, "latin1"));
+    upstream.resume();
+    upstream.pipe(socket);
+  })().catch(() => { socket.destroy(); upstream.destroy(); });
 }

@@ -47,6 +47,12 @@ export type HubStatus =
   | "quarantined"
   | "local";
 
+/** Composed locally: the listener could not prove the local secret, so it was sent nothing. */
+export const HUB_UNVERIFIED =
+  "the program answering the hub address did not prove it holds this computer's local secret, so " +
+  "nothing was sent to it: it may be another account's program, a hub with another secret, or an " +
+  "older `ub open` that needs a restart";
+
 export const LOCAL_HUB_REASON =
   "Local workspace: changes are saved on this computer, so nothing needs retrying. " +
   "They reach the web editor when `ub open` runs.";
@@ -597,6 +603,7 @@ export class HubSync {
   private deviceRenewalTimer: NodeJS.Timeout | null = null;
   private deviceRetryAttempts = 0;
   private checkingDeviceRefusal = false;
+  private deviceAdmissionDial = false;
   private readonly deviceWork = new Set<Promise<unknown>>();
   private readonly deviceAbort = new AbortController();
 
@@ -655,7 +662,12 @@ export class HubSync {
     const socket = new UnqueuedHocuspocusProviderWebsocket({
       autoConnect: false,
       url: config.hubUrl,
-      WebSocketPolyfill: this.connection.websocket(),
+      // A secret-admitted loopback hub must prove the secret before any token
+      // or document is sent; device admission has no shared secret to prove.
+      WebSocketPolyfill: this.connection.websocket(
+        () => this.config.deviceLogin === undefined ? this.config.authSecret : null,
+        () => this.adoptDeviceAdmission(),
+      ),
       ...backoff,
       onStatus: ({ status }) => {
         queueMicrotask(() => this.stateChanged());
@@ -705,7 +717,8 @@ export class HubSync {
         this.sawFailure = true;
         // The configured close callback runs before the provider reports
         // disconnected. A close after open still deserves reconnect grace.
-        if (this.socketStatus !== "connected") this.failedDial = true;
+        if (this.socketStatus !== "connected" && !this.deviceAdmissionDial) this.failedDial = true;
+        this.deviceAdmissionDial = false;
         this.stateChanged();
       },
     });
@@ -900,6 +913,28 @@ export class HubSync {
     this.checkingDeviceRefusal = false;
     this.offeredLogins.clear();
     this.rejectedLogin = undefined;
+  }
+
+  /**
+   * A loopback proxy can front a hub that admits devices. Switch before any
+   * token is sent, exactly as its refusal sentinel would after one.
+   */
+  private adoptDeviceAdmission(): void {
+    if (this.stopped || this.config.deviceLogin !== undefined) return;
+    this.config = {
+      ...this.config, authSecret: null,
+      deviceLogin: { ...(this.config.authEnv === undefined ? {} : { env: this.config.authEnv }) },
+    };
+    this.authRejected = false;
+    // The refused dial is this switch, not an unreachable hub.
+    this.deviceAdmissionDial = true;
+    this.checkingDeviceRefusal = true;
+    this.deviceReading = {
+      status: "hub-down", url: this.config.hubUrl, recoveryClass: "retry",
+      reason: "the hub admits signed-in devices; checking the stored device login on reconnect",
+    };
+    this.stateChanged();
+    this.retryDeviceConnection(true);
   }
 
   /**
@@ -1367,6 +1402,10 @@ export class HubSync {
         url: this.config.hubUrl,
         reason: AUTH_REJECTED,
       };
+    }
+    const unverified = this.socketStatus === "connected" ? undefined : this.connection.failure(false);
+    if (unverified?.cause === "unverified") {
+      return { status: "auth-failed", url: this.config.hubUrl, reason: HUB_UNVERIFIED, ...unverified };
     }
     if (this.deviceReading !== null && (this.socketStatus === "connected" ||
         this.deviceReading.status !== "auth-failed" ||

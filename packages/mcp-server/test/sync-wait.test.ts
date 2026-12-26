@@ -8,7 +8,7 @@ import { Awareness } from "y-protocols/awareness";
 import { HubSync } from "../src/sync.js";
 import { formatHubFailure } from "../src/hub-failure.js";
 import { collectSyncStatus } from "../src/status.js";
-import { cleanupTestResources, hubUrl, trackListener, startHub, startServer, testConfig, TEST_SECRET, waitUntil, WORKSPACE } from "./helpers.js";
+import { cleanupTestResources, hubProofLine, hubUrl, trackListener, startHub, startServer, testConfig, TEST_SECRET, waitUntil, WORKSPACE } from "./helpers.js";
 
 const cleanup: (() => void | Promise<void>)[] = [];
 const listeners: (() => Promise<void>)[] = [];
@@ -41,7 +41,7 @@ async function listener(open = false) {
       const accept = createHash("sha1")
         .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
         .digest("base64");
-      socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n${hubProofLine(request)}\r\n`);
       if (fixture.closeCode) {
         const body = Buffer.alloc(2 + Buffer.byteLength("private-close-reason"));
         body.writeUInt16BE(fixture.closeCode);
