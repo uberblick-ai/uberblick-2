@@ -42,6 +42,13 @@ import {
 
 afterEach(cleanUp);
 
+/** The opener got an owner-only launch page that redirects to the printed address, never the address itself. */
+function expectLaunchPage(handed: string, redirected: string, app: { printed: string; launch: string | null }): void {
+  expect(handed).toMatch(/^file:\/\/.*\/browser-launch\/launch-[0-9a-f]{32}\.html$/);
+  expect(handed).not.toContain(app.launch);
+  expect(readFileSync(redirected, "utf8").trim()).toBe(app.printed);
+}
+
 describe("ub open: hub, ports and serving role", () => {
   it.each([false, true])("creates the missing secret and gives it to the local hub and serving replica (verbose %s)", async verbose => {
     const { box, env } = configured();
@@ -194,7 +201,7 @@ describe("ub open: hub, ports and serving role", () => {
     const recording = (): string =>
       existsSync(browser.opened) ? readFileSync(browser.opened, "utf8") : "";
     await waitUntil("the browser to record the allocated URL", () => recording().endsWith("\n"));
-    expect(recording().trim()).toBe(app.printed);
+    expectLaunchPage(recording().trim(), browser.redirected, app);
 
     // The serving role is acquired before binding: even with both the store
     // and port held, the original store refusal still wins.
@@ -230,7 +237,7 @@ describe("ub open: hub, ports and serving role", () => {
       .toMatchObject({ hubUrl: "ws://127.0.0.1:13379" });
     await waitUntil("the browser to record the default URL", () =>
       existsSync(browser.opened) && readFileSync(browser.opened, "utf8").endsWith("\n"));
-    expect(readFileSync(browser.opened, "utf8").trim()).toBe(app.printed);
+    expectLaunchPage(readFileSync(browser.opened, "utf8").trim(), browser.redirected, app);
     const other = configured();
     pointAt(other.box, `ws://127.0.0.1:${await freePort()}`);
     const collision = await openFails(other.box, [], other.env);
@@ -309,7 +316,7 @@ describe("ub open: hub, ports and serving role", () => {
       "the `BROWSER` command to record the URL it was handed",
       () => recording().endsWith("\n"),
     );
-    expect(recording().trim()).toBe(app.printed);
+    expectLaunchPage(recording().trim(), browser.redirected, app);
 
     expect((await app.interrupt()).status).toBe(0);
   });

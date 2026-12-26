@@ -210,13 +210,23 @@ export function fixtureBundle(box: Sandbox): string {
   return dir;
 }
 
-/** A `BROWSER` command that records the URL it was handed instead of opening it. */
-export function browserRecorder(box: Sandbox): { command: string; opened: string } {
+/**
+ * A `BROWSER` command that records the URL it was handed instead of opening it,
+ * and, for a launch page, the address that page redirects to. A finished line
+ * in `opened` means both recordings are complete.
+ */
+export function browserRecorder(box: Sandbox): { command: string; opened: string; redirected: string } {
   const opened = join(box.cwd, "opened.txt");
+  const redirected = join(box.cwd, "redirected.txt");
   const command = join(box.cwd, "record-browser.sh");
-  writeFileSync(command, `#!/bin/sh\nprintf '%s\\n' "$1" >> ${opened}\n`, "utf8");
+  writeFileSync(command, [
+    "#!/bin/sh",
+    `case "$1" in file://*) sed -n 's/.*http-equiv="refresh" content="0;url=\\([^"]*\\)".*/\\1/p' "\${1#file://}" >> ${redirected} ;; esac`,
+    `printf '%s\\n' "$1" >> ${opened}`,
+    "",
+  ].join("\n"), "utf8");
   chmodSync(command, 0o755);
-  return { command, opened };
+  return { command, opened, redirected };
 }
 
 /** Whether a real client can open the workspace's directory room on `hubUrl`. */

@@ -19,6 +19,7 @@ const osSensitive = [
   "doctor",
   "doctor-persistence",
   "init-lock",
+  "launch-page",
   "install",
   "launcher",
   "local-browser-server",
