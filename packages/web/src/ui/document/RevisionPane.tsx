@@ -519,8 +519,7 @@ export function RevisionPane({ history, docLinks, workspaceSettings, writable = 
     const anchor = hold?.align();
     const positions = new Map(previous.positions);
     if (anchor != null) positions.set(anchor.key, anchor.top);
-    animateRows(sides, { ...previous, positions }, pane.current);
-    hold?.follow();
+    hold?.follow(animateRows(sides, { ...previous, positions }, pane.current));
     return stopHolding;
   }, [collapseUnchanged, stopHolding]);
   // The header arrives from where the live header stood; leaving cancels it at once.

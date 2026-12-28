@@ -28,6 +28,7 @@ import { FootnoteTyping } from "./footnote-menu.js";
 import { Footnotes } from "./footnotes.js";
 import { FootnoteEditing } from "./footnote-editing.js";
 import { ToggleHeadings } from "./toggle-headings.js";
+import { FocusCaret } from "./focus-caret.js";
 import { BlockInputRules } from "./input-rules.js";
 import { ListBlocks } from "./list-keys.js";
 import { ChartBlock, paletteExtensions } from "./nodes.js";
@@ -98,6 +99,7 @@ export function createUberblickEditor(options: CreateEditorOptions): Editor {
   const extensions: Extensions = [
     ...paletteExtensions.map((extension) => extension.name === "chart"
       ? ChartBlock.configure({ ydoc: options.fragment.doc }) : extension),
+    FocusCaret,
     UnsupportedBlockProtection,
     ContentGuard.configure({
       canEdit: options.canEditContent ?? (() => true),

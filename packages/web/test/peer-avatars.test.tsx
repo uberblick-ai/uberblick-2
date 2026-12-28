@@ -275,8 +275,9 @@ describe("the compact collaborator cluster", () => {
     const sync = within(host).getByRole<HTMLButtonElement>("button", { name: "Sync details" });
     act(() => {
       sync?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-      sync?.click();
+      // Native pointer focus precedes click and Radix's outside dismissal.
       sync?.focus();
+      sync?.click();
     });
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(screen.queryByRole("dialog", { name: "More collaborators" })).toBeNull();

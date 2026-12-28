@@ -8,6 +8,8 @@ import * as Y from "yjs";
 import { setupHarness } from "./app-helpers.js";
 import { createPinnedDoc } from "./sidebar-helpers.js";
 
+// Registered before the harness, whose own hook stops the server these stubs forward to.
+test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: "wait" }); });
 const { harness } = setupHarness({ scope: "test", accessRole: "admin" });
 const hubLocation = `wss://${"long-hub-location-".repeat(3)}example.test/ws`;
 const workspaceName = "A workspace name long enough to truncate in the narrower sidebar";
