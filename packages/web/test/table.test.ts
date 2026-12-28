@@ -14,6 +14,7 @@ import {
   listAnnotationRanges,
 } from "@uberblick/schema";
 import type { Editor } from "@tiptap/core";
+import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import { getBlocksFragment, tableRows, tableCellText } from "@uberblick/schema";
 import { commentTargetOf } from "../src/editor/selection.js";
 import { BLOCK_MENU_ENTRIES, convertBlockAtTrigger, insertBlockBelow, slashTriggerAt } from "../src/editor/block-menu.js";
@@ -310,6 +311,53 @@ describe("the table block", () => {
       expect(getBlockInline(ydoc, blocks[7]!.id)).toEqual([
         { text: "After ", marks: {} }, { text: "link", marks: { link: "https://example.test" } },
       ]);
+    } finally { editor.destroy(); ydoc.destroy(); }
+  });
+
+  it.each([
+    { name: "body row", from: [1, 0], to: [1, 1], texts: ["1", "2"] },
+    { name: "body column", from: [1, 0], to: [2, 0], texts: ["1", "3"] },
+    { name: "header row", from: [0, 0], to: [0, 1], texts: ["a", "b"] },
+    { name: "header and body", from: [0, 0], to: [1, 1], texts: ["a", "b", "1", "2"] },
+  ])("pastes a copied $name cell selection as one paragraph per cell", ({ from, to, texts }) => {
+    const ydoc = new Y.Doc();
+    initDoc(ydoc, { uuid: "table-cell-copy", title: "Tables" });
+    const source = "| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |";
+    appendBlock(ydoc, { type: "table", text: source });
+    appendBlock(ydoc, { type: "paragraph", text: "" });
+    const { editor } = mountEditor(ydoc);
+    try {
+      const map = TableMap.get(editor.state.doc.firstChild!);
+      const selection = CellSelection.create(editor.state.doc,
+        1 + map.positionAt(from[0]!, from[1]!, editor.state.doc.firstChild!),
+        1 + map.positionAt(to[0]!, to[1]!, editor.state.doc.firstChild!));
+      editor.view.dispatch(editor.state.tr.setSelection(selection));
+      const copied = editor.view.serializeForClipboard(editor.state.selection.content());
+      expect(copied.dom.querySelector("table")?.getAttribute("data-pm-slice")).toBe("1 1 -2 []");
+      caret(editor, 1, 0);
+      pasteHtml(editor, copied.dom.innerHTML, copied.text);
+      expect(getBlocks(ydoc).map(({ type, text }) => [type, text])).toEqual([
+        ["table", source], ...texts.map((text) => ["paragraph", text]),
+      ]);
+    } finally { editor.destroy(); ydoc.destroy(); }
+  });
+
+  it("keeps nested HTML table text once and treats copied table fragments as ordinary text", () => {
+    const { ydoc } = docWith([""]);
+    const { editor } = mountEditor(ydoc);
+    try {
+      caret(editor, 0, 0);
+      pasteHtml(editor,
+        '<table><tr><td><p>Outer</p><table><tr><td>Inner</td></tr></table><p>End</p></td></tr></table>',
+        "Outer\nInner\nEnd");
+      expect(getBlocks(ydoc).map(({ type, text }) => [type, text])).toEqual([
+        ["paragraph", "Outer"], ["paragraph", "Inner"], ["paragraph", "End"],
+      ]);
+      editor.commands.selectAll();
+      pasteHtml(editor,
+        '<table data-pm-slice="1 1 -1 []"><tbody><tr><td><p>Copied</p></td></tr></tbody></table>',
+        "Copied");
+      expect(getBlocks(ydoc).map(({ type, text }) => [type, text])).toEqual([["paragraph", "Copied"]]);
     } finally { editor.destroy(); ydoc.destroy(); }
   });
 

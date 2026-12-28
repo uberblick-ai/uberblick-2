@@ -2,6 +2,7 @@
 import { devices, expect, test } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
 import { activateControl, setupHarness } from "./app-helpers.js";
+import { expectNoViolations, watchViolations } from "./csp-helpers.js";
 
 const WORKSPACE_CONTROLS = "#ub-workspace-name, #ub-main-repository, #ub-new-tag, #ub-github-account";
 
@@ -41,6 +42,7 @@ test.describe("a current workspace and hub admin", () => {
     const touch = info.project.use.hasTouch === true;
     const page = await openApp(browser, `/${harness().workspace}/settings`, {
       contextOptions: { ...(touch ? devices["iPad Pro 11"] : { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false }), reducedMotion: "reduce" },
+      beforeNavigate: watchViolations,
     });
     await expect(page.getByRole("heading", { name: "General", exact: true })).toBeVisible();
     for (const width of touch ? [834, 600] : [1440]) {
@@ -98,6 +100,7 @@ test.describe("a current workspace and hub admin", () => {
       await activateControl(workspaceEntry);
       await expect(page.getByRole("heading", { name: "General", exact: true })).toBeVisible();
       if (!touch) await expect(workspaceNavigation(page).locator(".ub-settings-back")).toBeFocused();
+      await expectNoViolations(page);
     }
   });
 

@@ -24,7 +24,7 @@ export function handleProtectedResourceMetadata(
     response.end();
     return true;
   }
-  response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  response.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
   response.end(JSON.stringify({
     resource: workspaceResourceUrl(issuer, workspaceId),
     authorization_servers: [issuer],

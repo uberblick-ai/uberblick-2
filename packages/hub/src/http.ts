@@ -9,7 +9,7 @@ export const SIGN_IN_ROUTES = ["/auth/credential/renew", "/auth/manage", ...GITH
 
 /** Replies can carry credentials and access state, so no cache keeps them. */
 export function replyJson(response: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
-  response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers });
+  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers });
   response.end(JSON.stringify(body));
 }
 

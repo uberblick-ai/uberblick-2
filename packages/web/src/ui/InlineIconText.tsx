@@ -17,7 +17,7 @@ export function InlineIconText({ text }: { text: string }): ReactElement {
       className="ub-inline-icon" data-icon={token.name}
       role="img" aria-label={INLINE_ICONS[token.name].label}
       aria-hidden={labelled ? undefined : true}
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: Only bundled vendor SVG from INLINE_ICONS enters HTML; authored text is rendered as React text.
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: The icon policy generates TrustedHTML from a bundled catalog key; authored text stays React text.
       dangerouslySetInnerHTML={{ __html: inlineIconSvg(token.name, `${id}-${token.from}`) }}
     /></span>;
   })}{text.slice(offset)}</span>;

@@ -220,6 +220,22 @@ only the daemon socket and its certificate access. Keep real certificate
 issuance and the fresh Mac deployment explicit when the test machine cannot
 provide them.
 
+For a focused response-policy check before building images, use a native Caddy
+executable matching the version in `Dockerfile.hub-release` and build the web
+bundle from this checkout:
+
+```sh
+UBERBLICK_RELEASE_WEB=1 mise run build-web
+mise exec -- node scripts/hub-origin-security-proof.mjs /absolute/path/to/caddy packages/web/dist
+```
+
+The probe starts the actual Caddyfile on disposable loopback ports with the
+generated bundle and synthetic upstream responses, then cleans up. It sweeps
+the declared routes and built assets, checking security-header overwrite,
+UTF-8 text/JSON/SSE, WebSocket upgrades and Caddy-generated errors. The
+two-version proof below repeats the route sweep against the real hub and MCP
+services.
+
 For a repeatable local proof after building two versions, run:
 
 ```sh

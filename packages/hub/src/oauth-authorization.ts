@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { WEB_CONTENT_SECURITY_POLICY } from "@uberblick/schema/web-policy";
 import { parseWorkspaceId } from "@uberblick/schema";
 import { OAUTH_SCOPES, workspaceResourceUrl } from "@uberblick/schema/oauth";
 import { browserOrigin } from "./browser-sign-in.js";
@@ -25,7 +26,7 @@ function redirect(response: ServerResponse, location: string): void {
 function errorPage(response: ServerResponse, unsupportedAuthentication = false): void {
   response.writeHead(400, {
     "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
-    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "Content-Security-Policy": WEB_CONTENT_SECURITY_POLICY,
     "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
   });
   const message = unsupportedAuthentication ? "The hub does not support this client's authentication method." : "Start again from your agent.";

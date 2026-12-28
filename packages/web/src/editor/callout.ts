@@ -9,13 +9,32 @@ const labels: Record<CalloutVariant, string> = {
   note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution",
 };
 
-const shapes: Record<CalloutVariant, string> = {
-  note: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.01"/>',
-  tip: '<path d="M9 18h6m-5 3h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 2H9s0-1-1-2Z"/>',
-  important: '<path d="M20 3H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3v3l4-3h9a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2ZM12 7v5m0 3v.01"/>',
-  warning: '<path d="m12 3 10 18H2L12 3Zm0 6v5m0 3v.01"/>',
-  caution: '<path d="M8 2h8l6 6v8l-6 6H8l-6-6V8l6-6Zm4 5v6m0 4v.01"/>',
+const paths: Record<CalloutVariant, string> = {
+  note: "M12 11v6m0-10v.01",
+  tip: "M9 18h6m-5 3h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 2H9s0-1-1-2Z",
+  important: "M20 3H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3v3l4-3h9a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2ZM12 7v5m0 3v.01",
+  warning: "m12 3 10 18H2L12 3Zm0 6v5m0 3v.01",
+  caution: "M8 2h8l6 6v8l-6 6H8l-6-6V8l6-6Zm4 5v6m0 4v.01",
 };
+
+function variantIcon(variant: CalloutVariant): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  for (const [name, value] of Object.entries({
+    viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round",
+  })) svg.setAttribute(name, value);
+  if (variant === "note") {
+    const circle = document.createElementNS(ns, "circle");
+    circle.setAttribute("cx", "12");
+    circle.setAttribute("cy", "12");
+    circle.setAttribute("r", "9");
+    svg.append(circle);
+  }
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", paths[variant]);
+  svg.append(path);
+  return svg;
+}
 
 function variantOf(raw: unknown): CalloutVariant {
   return isCalloutVariant(raw) ? raw : "note";
@@ -46,7 +65,7 @@ function captionIcon(variant: CalloutVariant, raw: unknown): HTMLElement {
       icon.innerHTML = inlineIconSvg(name, `ub-callout-icon-${nextIconId++}`);
     } else icon.textContent = raw;
   } else {
-    icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shapes[variant]}</svg>`;
+    icon.append(variantIcon(variant));
   }
   icon.querySelector("svg")?.setAttribute("aria-hidden", "true");
   return icon;

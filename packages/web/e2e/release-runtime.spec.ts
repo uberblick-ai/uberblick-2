@@ -18,6 +18,7 @@ import { build, preview } from "vite";
 import type { PreviewServer } from "vite";
 import { renderedText } from "./contrast-helpers.js";
 import { expectOpenPages } from "./settle.js";
+import { expectNoViolations, watchViolations } from "./csp-helpers.js";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const WORKSPACE = "00000000-0000-4000-8000-000000000001";
@@ -198,23 +199,6 @@ async function sessionStatus(page: Page, token: string): Promise<number> {
     method: "POST", credentials: "omit", headers: { "Content-Type": "application/json", "X-Uberblick-Session": sessionToken },
     body: "{}",
   })).status, token);
-}
-
-async function watchViolations(context: BrowserContext): Promise<void> {
-  await context.addInitScript(() => {
-    const violations: { directive: string; blocked: string; disposition: string }[] = [];
-    (window as unknown as { cspViolations: typeof violations }).cspViolations = violations;
-    document.addEventListener("securitypolicyviolation", (event) => violations.push({
-      directive: event.effectiveDirective, blocked: event.blockedURI, disposition: event.disposition,
-    }));
-  });
-}
-
-async function expectNoViolations(page: Page): Promise<void> {
-  await page.evaluate(() => new Promise<void>((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)));
-  }));
-  expect(await page.evaluate(() => (window as unknown as { cspViolations: unknown[] }).cspViolations)).toEqual([]);
 }
 
 async function expectPolicy(response: BrowserResponse | null): Promise<void> {
@@ -478,6 +462,7 @@ test("@webkit an agent connect request signs in, offers consent and returns its 
     // Reload proves a stored session opens this same request directly.
     await expectPolicy(await page.reload());
     await expect(approve).toBeEnabled();
+    await expectNoViolations(page);
     expect(running.github.starts).toBe(1);
     const access = page.getByRole("combobox", { name: "Access", exact: true });
     await access.selectOption("read-write");
@@ -512,6 +497,7 @@ test("an agent connect request signs in and returns its denial with state", asyn
     await expectPolicy(await page.goto(authorizeUrl(running.appUrl)));
     const requestId = new URL(page.url()).searchParams.get("request");
     await completeBrowserSignIn(page, running.github);
+    await expectNoViolations(page);
     await page.getByRole("button", { name: "Deny", exact: true }).click();
     await expect(page.getByText("Returned to the agent", { exact: true })).toBeVisible();
     const redirect = new URL(page.url());

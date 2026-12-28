@@ -59,7 +59,7 @@ describe("protected resource discovery", () => {
     for (const id of [WORKSPACE, "00000000-0000-0000-0000-000000000000"]) {
       const response = await fetch(`${base}/.well-known/oauth-protected-resource/mcp/${id}`);
       expect(response.status).toBe(200);
-      expect(response.headers.get("content-type")).toBe("application/json");
+      expect(response.headers.get("content-type")).toBe("application/json; charset=utf-8");
       const metadata = await response.json();
       expect(metadata).toEqual({
         resource: `${ISSUER}/mcp/${id}`,

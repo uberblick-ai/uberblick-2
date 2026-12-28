@@ -16,6 +16,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertHubDatabaseUpgrade, seedReleaseCredential, snapshotHubDatabase } from "./lib/hub-release-database.mjs";
+import { assertHubOriginSecurity, assertOriginResponse } from "./lib/hub-origin-security.mjs";
 
 const WORKSPACE = "00000000-0000-4000-8000-000000001172";
 const PRINCIPAL = "00000000-0000-4000-8000-000000001173";
@@ -224,17 +225,12 @@ db.close(); console.log(JSON.stringify(result));`;
         assert.match(home.headers["content-type"], /text\/html/);
         if (candidateDeployment) {
           const fragment = (await compose(["exec", "-T", "caddy", "cat", "/etc/caddy/uberblick-csp.caddy"])).stdout;
-          const policy = fragment.match(/^header Content-Security-Policy ("[^\n]+")\n$/);
+          const policy = fragment.match(/^header \{\nContent-Security-Policy ("[^\n]+")\nX-Content-Type-Options nosniff\ndefer\n\}\n$/);
           assert.ok(policy, "the web image imports one generated enforcing policy");
           const expectedPolicy = JSON.parse(policy[1]);
-          for (const page of [home, await request(port, `/${WORKSPACE}/${SETUP}`)]) {
-            assert.equal(page.status, 200);
-            assert.match(page.headers["content-type"], /text\/html/);
-            assert.equal(page.headers["content-security-policy"], expectedPolicy);
-            assert.equal(page.rawHeaders.filter((name, index) =>
-              index % 2 === 0 && name.toLowerCase() === "content-security-policy").length, 1);
-            assert.equal(page.headers["content-security-policy-report-only"], undefined);
-          }
+          await assertHubOriginSecurity((path, method, headers) =>
+            request(port, path, false, `localhost:${port}`, method, headers), expectedPolicy, home.body);
+          assertOriginResponse(await request(port, "/ws", true), expectedPolicy, "WebSocket /ws");
         }
         const config = await request(port, "/uberblick-config.json");
         assert.equal(config.status, 200);

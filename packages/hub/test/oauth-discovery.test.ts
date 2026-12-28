@@ -58,7 +58,7 @@ describe("authorization server discovery over HTTP", () => {
     const hub = await team({ ...config, github });
     const response = await metadata(hub);
     expect(response.status).toBe(200);
-    expect(response.contentType).toBe("application/json");
+    expect(response.contentType).toBe("application/json; charset=utf-8");
     expect(JSON.parse(response.body)).toEqual(expectedMetadata());
   });
 

@@ -14,11 +14,10 @@ import { placeCaret } from "./harness.js";
 import { FIGMA_LOOKUP, mockFigmaLookup } from "./figma-fixtures.js";
 import { McpAgent } from "./mcp-agent.js";
 import { expectMcp } from "./settle.js";
+import { expectNoViolations, watchViolations } from "./csp-helpers.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SECRET = "uberblick-dev-csp-e2e-secret";
-
-interface Violation { directive: string; blocked: string; disposition: string }
 
 test("Vite syncs, loads Figma and applies Fast Refresh without CSP violations", async ({ page }) => {
   const scratch = mkdtempSync(join(process.env.UB_AGENTS_SCRATCH ?? tmpdir(),
@@ -62,13 +61,7 @@ test("Vite syncs, loads Figma and applies Fast Refresh without CSP violations", 
         { type: "figma", text: "url: https://www.figma.com/design/k3Lm9QzT2x/Example\n\nA caption." },
       ],
     });
-    await page.addInitScript(() => {
-      const violations: Violation[] = [];
-      (window as unknown as { cspViolations: Violation[] }).cspViolations = violations;
-      document.addEventListener("securitypolicyviolation", (event) => violations.push({
-        directive: event.effectiveDirective, blocked: event.blockedURI, disposition: event.disposition,
-      }));
-    });
+    await watchViolations(page);
     await mockFigmaLookup(page);
     await page.route("https://embed.figma.com/**", (route) => route.fulfill({
       contentType: "text/html", body: "<!doctype html><p id='viewer'>Live Figma fixture</p>",
@@ -118,10 +111,7 @@ test("Vite syncs, loads Figma and applies Fast Refresh without CSP violations", 
     await expectMcp(() => writer.call<{ blocks: { text: string }[] }>("get_doc", { uuid: doc.uuid }), (value) => {
       expect(value.blocks[0]?.text).toContain("Fast Refresh kept editing live.");
     });
-    await page.evaluate(() => new Promise<void>((done) => {
-      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0)));
-    }));
-    expect(await page.evaluate(() => (window as unknown as { cspViolations: Violation[] }).cspViolations)).toEqual([]);
+    await expectNoViolations(page);
   } finally {
     try { await page.close(); } finally {
       try { await server?.close(); } finally {

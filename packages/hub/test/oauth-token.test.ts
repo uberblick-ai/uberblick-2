@@ -113,7 +113,7 @@ describe("OAuth authorization code token endpoint", () => {
     if (accessLevel === "read-only") body.delete("resource");
     const response = await exchange(r, body);
     expect(response.code).toBe(200);
-    expect(response.headers["content-type"]).toBe("application/json");
+    expect(response.headers["content-type"]).toBe("application/json; charset=utf-8");
     const scope = accessLevel === "read-only" ? "docs:read" : "docs:read docs:write";
     expect(response.body).toEqual({ access_token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
       token_type: "Bearer", expires_in: 3600, scope, refresh_token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });

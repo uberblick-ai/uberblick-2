@@ -5,11 +5,23 @@ import {
   appendBlock, createAnnotation, exportMarkdown, getBlockInline, getBlocksFragment, initDoc,
 } from "@uberblick/schema";
 import type { InlineRun } from "@uberblick/schema";
+import type { InlineIconName } from "@uberblick/schema";
 import type { DocLinkContext } from "../src/editor/doc-links.js";
+import { inlineIconSvg } from "../src/inline-icons.js";
 import { mountEditor } from "./helpers.js";
 
 const TARGET = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const HREF = "https://example.com/discuss";
+
+it("refuses HTML in either an icon key or the SVG id prefix", () => {
+  for (const name of ["__proto__", '<svg onload="alert(1)">']) {
+    expect(() => inlineIconSvg(name as InlineIconName, "local-icon")).toThrow("Invalid inline icon");
+  }
+  for (const prefix of ['local"><script>alert(1)</script>', "local icon", "local#fragment"]) {
+    expect(() => inlineIconSvg("claude", prefix)).toThrow("Invalid inline icon");
+  }
+});
+
 const context: DocLinkContext = {
   href: (id) => `/documents/${id}`,
   lookup: () => ({ state: "resolved", title: "Target" }),

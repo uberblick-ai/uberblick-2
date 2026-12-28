@@ -10,7 +10,9 @@ export const WEB_CONTENT_SECURITY_POLICY = [
   `connect-src 'self' ${FIGMA_PROVIDER.connectOrigins.join(" ")}`,
   `frame-src ${FIGMA_PROVIDER.frameOrigins.join(" ")}`,
   "object-src 'none'",
-  "base-uri 'self'",
+  "base-uri 'none'",
   "form-action 'self'",
   "frame-ancestors 'none'",
+  "require-trusted-types-for 'script'",
+  "trusted-types uberblick-icons uberblick-ablauf ProseMirrorClipboard",
 ].join("; ");
