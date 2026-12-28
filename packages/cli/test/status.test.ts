@@ -204,6 +204,27 @@ describe("the short status report", () => {
     });
   });
 
+  it("names a local hub that did not prove the local secret, in text and JSON", () => {
+    const hub = { status: "auth-failed", url: "ws://localhost:1234", protocolVersion: SYNC_PROTOCOL_VERSION,
+      cause: "unverified", detail: "localhost:1234" } satisfies StatusReport["hub"];
+    const reading = report({ binding: { workspaceId: WORKSPACE, hubUrl: null }, hub });
+    const fix = "the program at localhost:1234 did not prove it holds this computer's local hub secret: " +
+      "it may be another account's program, or an older `ub open` that needs a restart; " +
+      "restart an older `ub open`, or stop that program. Nothing was sent to it";
+    const short = shortStatusReport(reading);
+    expect(short.problems).toEqual([{ name: "local-hub-unverified", fix }]);
+    expect(short.connection).toBeNull();
+    expect(renderStatus(reading)).toContain(
+      "stored in   /workspace/replica.sqlite\n" +
+      "problems    local hub did not prove this computer's secret\n" +
+      `              → ${fix}\n`,
+    );
+    // Without a hub listening the local workspace stays healthy.
+    const absent = report({ binding: { workspaceId: WORKSPACE, hubUrl: null },
+      hub: { status: "hub-down", url: "ws://localhost:1234", protocolVersion: SYNC_PROTOCOL_VERSION, cause: "refused", detail: "ECONNREFUSED localhost:1234" } });
+    expect(shortStatusReport(absent).problems).toEqual([]);
+  });
+
   it.each([
     { name: "workspace-hub-mismatch", bindingProblem: { reason: "hub mismatch", fix: "restore the binding" } },
     { name: "refused hub", hub: { status: "auth-failed", url: HUB, protocolVersion: SYNC_PROTOCOL_VERSION } },

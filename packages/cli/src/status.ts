@@ -216,6 +216,12 @@ export function shortStatusReport(
         problems.push({ name: "sync-disabled", fix: "ub doctor for details" });
         break;
     }
+  } else if (hub.status === "auth-failed" && hub.cause === "unverified") {
+    problems.push({
+      name: "local-hub-unverified",
+      fix: `${formatHubFailure(hub) ?? "the program at the local hub address did not prove this computer's local hub secret"}; ` +
+        "restart an older `ub open`, or stop that program. Nothing was sent to it",
+    });
   }
   if (report.persistence !== null || hub.status === "quarantined") {
     problems.push({ name: "persistence-failed", fix: "ub doctor for details" });
@@ -266,6 +272,7 @@ const PROBLEM_PHRASES: Record<string, string> = {
   "renewal-unavailable": "login could not be renewed",
   "sign-in-refused": "sign-in or signing secret refused",
   "sync-disabled": "sync disabled",
+  "local-hub-unverified": "local hub did not prove this computer's secret",
 };
 
 const UNREACHABLE_CAUSES: Record<NonNullable<SyncStatus["hub"]["cause"]>, string> = {
