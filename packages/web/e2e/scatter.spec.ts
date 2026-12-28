@@ -144,7 +144,11 @@ async function installPaintProbe(page: Page): Promise<void> {
 
 async function paint(page: Page): Promise<PaintProbe> {
   await page.evaluate(async () => { await document.fonts.ready; });
-  return page.evaluate(() => (window as unknown as { scatterPaint: PaintProbe }).scatterPaint);
+  const read = (): Promise<PaintProbe> => page.evaluate(() => (window as unknown as { scatterPaint: PaintProbe }).scatterPaint);
+  // A rebuilt chart is blank until its next frame; one that stays blank still fails.
+  let painted: PaintProbe = { points: [], texts: [], lines: [], fills: [] };
+  await expect.poll(async () => { painted = await read(); return painted.texts.length; }).toBeGreaterThan(0);
+  return painted;
 }
 
 function besideLabel(point: { x: number; y: number }, label: PaintText): boolean {

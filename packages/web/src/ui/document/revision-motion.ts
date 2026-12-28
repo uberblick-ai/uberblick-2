@@ -228,6 +228,13 @@ function clearGhosts(side: Element): void {
   for (const ghost of side.parentElement?.querySelectorAll(":scope > .ub-revision-ghost") ?? []) ghost.remove();
 }
 
+/** The element's top in the layout, without the row motion shown on it. */
+export function layoutTop(element: Element): number {
+  const { transform } = getComputedStyle(element);
+  const top = element.getBoundingClientRect().top;
+  return transform === "" || transform === "none" ? top : top - new DOMMatrixReadOnly(transform).m42;
+}
+
 /** Read before folding changes; the sides are aligned, so the last side's tops serve both. */
 export function snapshotRows(sides: readonly Element[], viewport: Element): RowSnapshot {
   const near = nearView(viewport);
@@ -297,10 +304,13 @@ function foldAway(side: Element, ghosts: readonly RowGhost[], animateRow: typeof
  * After folding or unfolding changes the rows, slides each row from where it
  * was to where it is now; rows shown again and fold bars fade in where they
  * stand, and rows that folded away close into their bar. Both sides move by
- * the same amount, so rows stay paired.
+ * the same amount, so rows stay paired. Call the result after scrolling during
+ * the motion: every row then still slides from where it was on screen.
  */
-export function animateRows(sides: readonly Element[], previous: RowSnapshot, viewport: Element, timing: "immediate" | "next-frame" = "immediate"): void {
-  if (reducedMotion() || previous.positions.size === 0) return;
+export function animateRows(sides: readonly Element[], previous: RowSnapshot, viewport: Element, timing: "immediate" | "next-frame" = "immediate"): () => void {
+  if (reducedMotion() || previous.positions.size === 0) return () => {};
+  const slides: { start: HTMLElement; top: number; shift: number; keyframes: (shift: number) => Keyframe[]; animations: (Animation | null)[] }[] = [];
+  const hosts = sides.map((side) => ({ host: side.parentElement, top: side.parentElement?.getBoundingClientRect().top ?? 0 }));
   const animations: { element: Element; animation: Animation }[] = [];
   const run: typeof animate = (element, keyframes, options) => {
     const animation = animate(element, keyframes, options);
@@ -322,10 +332,11 @@ export function animateRows(sides: readonly Element[], previous: RowSnapshot, vi
       if (!near(now) && !near(now + shift)) continue;
       if (!fresh && Math.abs(shift) < 1) continue;
       // Rows shown again appear once the rows below have mostly made room.
-      const keyframes: Keyframe[] = fresh
-        ? [{ transform: `translateY(${shift}px)`, opacity: 0 }, { opacity: 0, offset: 0.35 }, { transform: "none", opacity: 1 }]
-        : [{ transform: `translateY(${shift}px)` }, { transform: "none" }];
-      for (const element of rowElements(start)) run(element, keyframes, { duration: FOLD_MOTION, easing: REVISION_EASE });
+      const keyframes = (from: number): Keyframe[] => fresh
+        ? [{ transform: `translateY(${from}px)`, opacity: 0 }, { opacity: 0, offset: 0.35 }, { transform: "none", opacity: 1 }]
+        : [{ transform: `translateY(${from}px)` }, { transform: "none" }];
+      slides.push({ start, top: now, shift, keyframes,
+        animations: rowElements(start).map((element) => run(element, keyframes(shift), { duration: FOLD_MOTION, easing: REVISION_EASE })) });
     }
     foldAway(side, previous.ghosts[index] ?? [], run);
   });
@@ -336,4 +347,25 @@ export function animateRows(sides: readonly Element[], previous: RowSnapshot, vi
       if (element.isConnected && animation.playState === "paused" && animation.currentTime === 0) animation.play();
     }
   });
+  return () => {
+    // Read every position before writing, so the rows cost one layout.
+    const tops = slides.map(({ start }) => layoutTop(start));
+    const hostTops = hosts.map(({ host }) => host?.getBoundingClientRect().top ?? 0);
+    slides.forEach((slide, index) => {
+      const top = tops[index] ?? slide.top;
+      if (!slide.start.isConnected || Math.abs(top - slide.top) < 0.5) return;
+      slide.shift += slide.top - top;
+      slide.top = top;
+      for (const animation of slide.animations) {
+        if (animation?.effect instanceof KeyframeEffect) animation.effect.setKeyframes(slide.keyframes(slide.shift));
+      }
+    });
+    hosts.forEach((entry, index) => {
+      const top = hostTops[index] ?? entry.top;
+      for (const ghost of entry.host?.querySelectorAll<HTMLElement>(":scope > .ub-revision-ghost") ?? []) {
+        ghost.style.top = `${Number.parseFloat(ghost.style.top) + entry.top - top}px`;
+      }
+      entry.top = top;
+    });
+  };
 }

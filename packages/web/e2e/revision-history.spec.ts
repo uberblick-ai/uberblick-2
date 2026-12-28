@@ -4484,6 +4484,20 @@ test.describe("document history through ub open", () => {
           }
         };
         await assertPosition("immediate");
+        // Once drawings give the pane its scroll range, the held row must not travel
+        // with the others. Sample the frozen motion's end before the hold can react.
+        await comparisonDrawn(page);
+        const travelled = await after.locator(`.ub-revision-row-start[data-key="${rowKey}"]`).evaluate(async (element) => {
+          for (let frame = 0; frame < 3; frame += 1) await new Promise(requestAnimationFrame);
+          const { animations } = (window as unknown as { switchMotion: { animations: Animation[] } }).switchMotion;
+          const seek = (time: number): number => {
+            for (const animation of animations) animation.currentTime = time;
+            return element.getBoundingClientRect().top;
+          };
+          const [end, start] = [seek(379), seek(0)];
+          return end - start;
+        });
+        expect.soft(Math.abs(travelled), `${rowKey} travelled ${travelled} with the ${folding ? "closing" : "opening"} rows`).toBeLessThanOrEqual(2);
         const motion = await page.evaluate(() => {
           const state = (window as unknown as { switchMotion: { animate: typeof Element.prototype.animate; animations: Animation[] } }).switchMotion;
           Element.prototype.animate = state.animate;
@@ -5227,7 +5241,8 @@ test.describe("document history through ub open", () => {
     const renamed = revisions.filter({ hasText: "Rename author" });
     await expect(renamed).toContainText("renamed");
     await expect(middle).not.toContainText("renamed");
-    expect(snapshotReads).toEqual(["latest", "middle"]);
+    // The selected snapshot and its predecessor are requested together, in either order.
+    expect([...snapshotReads].sort()).toEqual(["latest", "middle"]);
     await expect(revisions.filter({ hasText: "Latest author" })).toContainText("renamed");
     await activateControl(middle);
     await expect(historicalEditor(page)).toContainText("Middle content.");
