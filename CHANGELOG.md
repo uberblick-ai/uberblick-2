@@ -5,6 +5,19 @@ first. The first paragraph of each release is its summary; uberblick.ai shows
 the five newest. Upgrade steps appear only when a release needs more than
 updating the client and the hub.
 
+## v0.4.22 — 2026-12-28
+
+Security fixes for computers with more than one user account: `ub open` keeps its one-time address private, and a client checks that a local hub is really yours before sending it anything. Update the client on such computers soon.
+
+### Fixed
+
+- `ub open` no longer passes its one-time address to the browser as a program argument, where other accounts on the computer could read it. It opens a private page that only you can read instead. If it cannot write that page safely, it opens nothing, and you open the printed address yourself (#2790).
+- A client sends nothing to a program on the local hub's port until that program proves it holds this computer's secret. `ub status`, `ub doctor` and `ub open` name a program that cannot (#2790).
+
+### Upgrade
+
+After updating the client, restart any `ub open` that is still running. Updated clients refuse an older one until it restarts.
+
 ## v0.4.21 — 2026-12-22
 
 A calmer page frame: a narrower sidebar with its open and close button outside it, and steadier reading in document history.
