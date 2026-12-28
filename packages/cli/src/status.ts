@@ -173,6 +173,16 @@ function statusVersion(report: StatusReport): ShortStatusReport["version"] {
     ? sanitizeHubVersion(report.hubVersion) ?? null : null };
 }
 
+/** A local workspace's hub address answered by a program that did not prove the local secret. */
+function unverifiedLocalHub(hub: StatusReport["hub"]): ShortStatusReport["problems"][number] | null {
+  if (hub.status !== "auth-failed" || hub.cause !== "unverified") return null;
+  return {
+    name: "local-hub-unverified",
+    fix: `${formatHubFailure(hub) ?? "the program at the local hub address did not prove this computer's local hub secret"}; ` +
+      "restart an older `ub open`, or stop that program. Nothing was sent to it",
+  };
+}
+
 export function shortStatusReport(
   report: StatusReport, workspaceName: string | null = null, recentDevices: RecentDevice[] | null = null,
 ): ShortStatusReport {
@@ -216,12 +226,9 @@ export function shortStatusReport(
         problems.push({ name: "sync-disabled", fix: "ub doctor for details" });
         break;
     }
-  } else if (hub.status === "auth-failed" && hub.cause === "unverified") {
-    problems.push({
-      name: "local-hub-unverified",
-      fix: `${formatHubFailure(hub) ?? "the program at the local hub address did not prove this computer's local hub secret"}; ` +
-        "restart an older `ub open`, or stop that program. Nothing was sent to it",
-    });
+  } else {
+    const unverified = unverifiedLocalHub(hub);
+    if (unverified !== null) problems.push(unverified);
   }
   if (report.persistence !== null || hub.status === "quarantined") {
     problems.push({ name: "persistence-failed", fix: "ub doctor for details" });
