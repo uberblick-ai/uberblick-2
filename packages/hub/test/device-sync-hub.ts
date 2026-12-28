@@ -18,6 +18,7 @@ import { HubDatabase } from "../src/persistence.js";
 import { readAuthEnvelope, SYNC_PROTOCOL_VERSION } from "@uberblick/schema/protocol";
 import type { TokenClaims } from "@uberblick/schema/token";
 import { issueCredential } from "./device-credentials.js";
+import { hubUpgradeAnswer } from "../src/hub-proof.js";
 import { getUpdateAttribution, OriginUpdates, resolveUpdateAuthor, type UpdateAttribution } from "../src/update-attribution.js";
 
 export type { UpdateAttribution } from "../src/update-attribution.js";
@@ -72,6 +73,7 @@ export async function startDeviceSyncHub(options: {
   let nextMessage: { room: string; entered(): void; released: Promise<void> } | null = null;
 
   const log = (record: HubLogRecord): void => { logs.push(record); };
+  const upgradeAnswer = hubUpgradeAnswer(undefined);
   const captureAuthentication = async ({ documentName, token }: onAuthenticatePayload<CredentialContext>): Promise<void> => {
     const envelope = readAuthEnvelope(token);
     let claims: TokenClaims | null = null;
@@ -99,6 +101,9 @@ export async function startDeviceSyncHub(options: {
     const candidate = new Server<CredentialContext>({
       address: "127.0.0.1", port, quiet: true, stopOnSignals: false,
       debounce: 10, maxDebounce: 50,
+      // Answer a secret-mode client's challenge as a device-admission hub does.
+      async onUpgrade({ request }) { upgradeAnswer.stamp(request); },
+      upgradeHeaders: (request) => upgradeAnswer.headers(request),
       extensions: [{ priority: 1_000, onAuthenticate: captureAuthentication }, database, admission, originUpdates, {
         priority: -1_000,
         async beforeHandleMessage({ documentName }) {

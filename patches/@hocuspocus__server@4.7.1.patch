@@ -1,5 +1,5 @@
 diff --git a/dist/hocuspocus-server.cjs b/dist/hocuspocus-server.cjs
-index 41cf40ec8ecdd4c37c91bbd921b519dce2a17738..11e00f2cfae69b88624ab9e14bf166e6a1f67182 100644
+index 41cf40ec8ecdd4c37c91bbd921b519dce2a17738..178f8c0b0a093d4586d4567c878474bf56591c44 100644
 --- a/dist/hocuspocus-server.cjs
 +++ b/dist/hocuspocus-server.cjs
 @@ -273,9 +273,9 @@ var MessageReceiver = class {
@@ -180,7 +180,18 @@ index 41cf40ec8ecdd4c37c91bbd921b519dce2a17738..11e00f2cfae69b88624ab9e14bf166e6
  				throw error;
  			});
  			if (callback) chain = chain.then((...args) => callback(...args));
-@@ -5746,8 +5754,8 @@ var Server = class {
+@@ -5729,6 +5737,10 @@ var Server = class {
+ 		this.crossws = node_default({
+ 			serverOptions: this.configuration.websocketOptions,
+ 			hooks: {
++				upgrade: (request) => {
++					const headers = this.configuration.upgradeHeaders?.(request);
++					return headers === void 0 ? void 0 : { headers };
++				},
+ 				open: (peer) => {
+ 					const clientConnection = this.hocuspocus.handleConnection(peer.websocket, peer.request);
+ 					peer._hocuspocus = clientConnection;
+@@ -5746,8 +5758,8 @@ var Server = class {
  					});
  				},
  				error: (peer, error) => {
@@ -191,7 +202,7 @@ index 41cf40ec8ecdd4c37c91bbd921b519dce2a17738..11e00f2cfae69b88624ab9e14bf166e6
  				}
  			}
  		});
-@@ -5808,7 +5816,7 @@ var Server = class {
+@@ -5808,7 +5820,7 @@ var Server = class {
  				this.hocuspocus.closeConnections();
  				this.hocuspocus.flushPendingStores();
  			} catch (error) {
@@ -201,7 +212,7 @@ index 41cf40ec8ecdd4c37c91bbd921b519dce2a17738..11e00f2cfae69b88624ab9e14bf166e6
  		});
  		await this.hocuspocus.hooks("onDestroy", { instance: this.hocuspocus });
 diff --git a/dist/hocuspocus-server.esm.js b/dist/hocuspocus-server.esm.js
-index 306b27aec3ce1f5fd5f12196afbef28dea0a13a1..6aa0817ac072c4a43c590af24541c02d0171779f 100644
+index 306b27aec3ce1f5fd5f12196afbef28dea0a13a1..a2f3d48e6f12d9e2f2e254690c4c05d41a5b2e3d 100644
 --- a/dist/hocuspocus-server.esm.js
 +++ b/dist/hocuspocus-server.esm.js
 @@ -243,9 +243,9 @@ var MessageReceiver = class {
@@ -382,7 +393,18 @@ index 306b27aec3ce1f5fd5f12196afbef28dea0a13a1..6aa0817ac072c4a43c590af24541c02d
  				throw error;
  			});
  			if (callback) chain = chain.then((...args) => callback(...args));
-@@ -1691,8 +1699,8 @@ var Server = class {
+@@ -1674,6 +1682,10 @@ var Server = class {
+ 		this.crossws = crossws({
+ 			serverOptions: this.configuration.websocketOptions,
+ 			hooks: {
++				upgrade: (request) => {
++					const headers = this.configuration.upgradeHeaders?.(request);
++					return headers === void 0 ? void 0 : { headers };
++				},
+ 				open: (peer) => {
+ 					const clientConnection = this.hocuspocus.handleConnection(peer.websocket, peer.request);
+ 					peer._hocuspocus = clientConnection;
+@@ -1691,8 +1703,8 @@ var Server = class {
  					});
  				},
  				error: (peer, error) => {
@@ -393,7 +415,7 @@ index 306b27aec3ce1f5fd5f12196afbef28dea0a13a1..6aa0817ac072c4a43c590af24541c02d
  				}
  			}
  		});
-@@ -1753,7 +1761,7 @@ var Server = class {
+@@ -1753,7 +1765,7 @@ var Server = class {
  				this.hocuspocus.closeConnections();
  				this.hocuspocus.flushPendingStores();
  			} catch (error) {
@@ -403,7 +425,7 @@ index 306b27aec3ce1f5fd5f12196afbef28dea0a13a1..6aa0817ac072c4a43c590af24541c02d
  		});
  		await this.hocuspocus.hooks("onDestroy", { instance: this.hocuspocus });
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 4343b527b9b5f65cab2875ab56d9e8076bf5e8da..c7e69faddaff6331d8b70a0d1f82dcb70574fd74 100644
+index 4343b527b9b5f65cab2875ab56d9e8076bf5e8da..73d05277a0e4ce2cd2b13ac3f88158ffebfaec06 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
 @@ -61,6 +61,7 @@ declare class ClientConnection<Context = any> {
@@ -414,7 +436,19 @@ index 4343b527b9b5f65cab2875ab56d9e8076bf5e8da..c7e69faddaff6331d8b70a0d1f82dcb7
    }, defaultContext?: Context);
    /**
     * Handle WebSocket close event. Call this from your integration
-@@ -407,6 +408,8 @@ interface Configuration<Context = any> extends Extension<Context>, FlushOptions
+@@ -125,6 +126,11 @@ interface ServerConfiguration<Context = any> extends Configuration<Context> {
+    * Supports all ws ServerOptions, e.g. { maxPayload: 1024 * 1024 }
+    */
+   websocketOptions?: Record<string, any>;
++  /**
++   * Extra headers for a successful upgrade response. Runs after `onUpgrade`,
++   * which may stamp per-socket values onto the request headers it reads.
++   */
++  upgradeHeaders?: (request: Request) => HeadersInit | undefined;
+ }
+ declare const defaultServerConfiguration: {
+   port: number;
+@@ -407,6 +413,8 @@ interface Configuration<Context = any> extends Extension<Context>, FlushOptions
     * A name for the instance, used for logging.
     */
    name: string | null;
@@ -423,7 +457,7 @@ index 4343b527b9b5f65cab2875ab56d9e8076bf5e8da..c7e69faddaff6331d8b70a0d1f82dcb7
    /**
     * A list of hocuspocus extensions.
     */
-@@ -943,6 +946,7 @@ declare class Connection<Context = any> {
+@@ -943,6 +951,7 @@ declare class Connection<Context = any> {
    readOnly: boolean;
    sessionId: string | null;
    providerVersion: string | null;
@@ -431,7 +465,7 @@ index 4343b527b9b5f65cab2875ab56d9e8076bf5e8da..c7e69faddaff6331d8b70a0d1f82dcb7
    /**
     * The address string prefixed to outgoing messages.
     * Session-aware clients get `documentName\0sessionId`; legacy clients get plain `documentName`.
-@@ -953,7 +957,7 @@ declare class Connection<Context = any> {
+@@ -953,7 +962,7 @@ declare class Connection<Context = any> {
    /**
     * Constructor.
     */
@@ -674,10 +708,33 @@ index 0d6021c67397e273f7253328d61266bd4e5a7250..6daec8d86579aed910507c8276593763
  				);
  			// Do nothing
 diff --git a/src/Server.ts b/src/Server.ts
-index b3b3513682781e62e06914d37f75ce395e70f8f9..cc93a8b9ff55f98cc61b988397a606e482fa427e 100644
+index b3b3513682781e62e06914d37f75ce395e70f8f9..bf4e91f607aaedba10faf9cfd08cff0c1e1f4259 100644
 --- a/src/Server.ts
 +++ b/src/Server.ts
-@@ -86,8 +86,8 @@ export class Server<Context = any> {
+@@ -22,6 +22,11 @@ export interface ServerConfiguration<Context = any>
+ 	 * Supports all ws ServerOptions, e.g. { maxPayload: 1024 * 1024 }
+ 	 */
+ 	websocketOptions?: Record<string, any>;
++	/**
++	 * Extra headers for a successful upgrade response. Runs after `onUpgrade`,
++	 * which may stamp per-socket values onto the request headers it reads.
++	 */
++	upgradeHeaders?: (request: Request) => HeadersInit | undefined;
+ }
+ 
+ export const defaultServerConfiguration = {
+@@ -57,6 +62,10 @@ export class Server<Context = any> {
+ 		this.crossws = crossws({
+ 			serverOptions: this.configuration.websocketOptions,
+ 			hooks: {
++				upgrade: (request) => {
++					const headers = this.configuration.upgradeHeaders?.(request as Request);
++					return headers === undefined ? undefined : { headers };
++				},
+ 				open: (peer) => {
+ 					const clientConnection = this.hocuspocus.handleConnection(
+ 						peer.websocket as unknown as WebSocketLike,
+@@ -86,8 +95,8 @@ export class Server<Context = any> {
  					});
  				},
  				error: (peer, error) => {
@@ -688,7 +745,7 @@ index b3b3513682781e62e06914d37f75ce395e70f8f9..cc93a8b9ff55f98cc61b988397a606e4
  				},
  			},
  		});
-@@ -241,7 +241,7 @@ export class Server<Context = any> {
+@@ -241,7 +250,7 @@ export class Server<Context = any> {
  				// promptly, even when unloadImmediately is false.
  				this.hocuspocus.flushPendingStores();
  			} catch (error) {

@@ -2,6 +2,11 @@ import { spawn } from "node:child_process";
 import type { Io } from "./io.js";
 import { errorMessage, trimmed } from "./strings.js";
 
+/** True when BROWSER=none asks that nothing be opened. */
+export function browserSuppressed(env: NodeJS.ProcessEnv): boolean {
+  return trimmed(env.BROWSER) === "none";
+}
+
 export function browserCommand(
   url: string,
   env: NodeJS.ProcessEnv,

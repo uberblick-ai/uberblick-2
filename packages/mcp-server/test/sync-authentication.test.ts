@@ -12,6 +12,7 @@ import {
 import { afterEach, expect, it } from "vitest";
 import { writeSyncStep1, writeSyncStep2, writeUpdate } from "y-protocols/sync";
 import * as Y from "yjs";
+import { hubUpgradeAnswer } from "@uberblick/hub/hub-proof";
 import { openWorkspaceReplicas, type WorkspaceReplicaSet } from "../src/workspace-replicas.js";
 import { collectReplicaSyncState, collectSyncStatus } from "../src/status.js";
 import {
@@ -74,6 +75,7 @@ async function endpoint(options: { githubItems?: "unsupported" | "read-only" } =
     default(options: {
       idleTimeout: number;
       hooks: {
+        upgrade(request: Request): { headers: Record<string, string> | undefined };
         open(socket: WireSocket): void;
         message(socket: WireSocket, message: { uint8Array(): Uint8Array }): void;
         pong(socket: WireSocket): void;
@@ -88,7 +90,9 @@ async function endpoint(options: { githubItems?: "unsupported" | "read-only" } =
   const sockets: WireSocket[] = [];
   const received = new Map<WireSocket, Frame[]>();
   const pongs = new Map<WireSocket, () => void>();
+  const upgradeAnswer = hubUpgradeAnswer(TEST_SECRET);
   const adapter = nodeAdapter({ idleTimeout: 0, hooks: {
+    upgrade: (request) => ({ headers: upgradeAnswer.headers(request) }),
     open(socket) { sockets.push(socket); received.set(socket, []); },
     message(socket, message) {
       const data = message.uint8Array();
@@ -127,6 +131,7 @@ async function endpoint(options: { githubItems?: "unsupported" | "read-only" } =
     pong(socket) { pongs.get(socket)?.(); pongs.delete(socket); },
   } });
   server.on("upgrade", (request, socket, head) => {
+    upgradeAnswer.stamp(request);
     void adapter.handleUpgrade(request, socket, head);
   });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));

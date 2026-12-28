@@ -2,6 +2,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { subscribe } from "node:diagnostics_channel";
 import { isIP, type Socket } from "node:net";
+import { createHubChallenge, HUB_ADMISSION_HEADER, HUB_CHALLENGE_HEADER, HUB_PROOF_HEADER, verifyHubProof } from "@uberblick/hub/hub-proof";
 import { CERTIFICATE_CODES, type HubFailureCause } from "./hub-failure.js";
 
 interface Failure {
@@ -62,6 +63,10 @@ async function closeSockets(sockets: WebSocket[], destroy: () => void): Promise<
 interface Handler {
   onResponseError?: (controller: unknown, error: unknown) => void;
   onResponseStart?: (controller: unknown, status: number, ...rest: unknown[]) => void;
+  onRequestUpgrade?: (controller: unknown, status: number, headers: unknown, socket: Socket) => void;
+}
+interface Controller {
+  abort(reason: Error): void;
 }
 interface Dispatcher {
   dispatch(options: unknown, handler: Handler): boolean;
@@ -135,8 +140,13 @@ export class HubConnection {
     return closeSockets([...this.sockets], destroy);
   }
 
-  /** A fresh observer for each native WebSocket, including provider retries. */
-  websocket() {
+  /**
+   * A fresh observer for each native WebSocket, including provider retries.
+   * While `proofSecret` returns a secret, a socket opens only after the hub
+   * proved it holds that secret; otherwise it fails before sending anything.
+   * A hub that says it admits devices instead calls `onDeviceAdmission`.
+   */
+  websocket(proofSecret: () => string | null = () => null, onDeviceAdmission: () => void = () => {}) {
     const observer = this;
     // Access initializes Node's lazy undici global dispatcher. No global
     // dispatcher is replaced; fetches and other replicas keep their own paths.
@@ -146,7 +156,7 @@ export class HubConnection {
     if (nativeDispatcher === undefined) return NativeWebSocket;
     const dispatcher: Dispatcher = nativeDispatcher;
     const NodeWebSocket = NativeWebSocket as unknown as {
-      new(url: string, init: { dispatcher: Dispatcher }): WebSocket;
+      new(url: string, init: { dispatcher: Dispatcher; headers?: Record<string, string> }): WebSocket;
     };
     return class extends NodeWebSocket {
       constructor(url: string) {
@@ -155,14 +165,16 @@ export class HubConnection {
         const port = Number(target.port || (target.protocol === "wss:" ? 443 : 80));
         const attempt: Attempt = { host, port, endpoint: `${host}:${port}`, pending: true, opened: false, startedAt: Date.now(), failure: undefined, closed: false };
         observer.current = attempt;
-        super(url, { dispatcher: {
+        const secret = proofSecret();
+        const challenge = secret === null ? null : createHubChallenge();
+        super(url, { ...(challenge === null ? {} : { headers: { [HUB_CHALLENGE_HEADER]: challenge } }), dispatcher: {
           dispatch(options, handler) {
             const observed: Handler = {
               ...handler,
               onResponseError(controller, error) {
                 // A refused HTTP upgrade is aborted by the native handler;
                 // that secondary error must not erase the observed status.
-                if (attempt.failure?.cause !== "http") {
+                if (attempt.failure?.cause !== "http" && attempt.failure?.cause !== "unverified") {
                   attempt.failure = errorFailure(error, attempt, observer.timeoutMs);
                 }
                 attempt.pending = false;
@@ -174,6 +186,27 @@ export class HubConnection {
                   attempt.failure = { cause: "http", detail: `${status} ${host}` };
                 }
                 handler.onResponseStart?.call(this, controller, status, ...rest);
+              },
+              onRequestUpgrade(controller, status, headers, socket) {
+                if (secret !== null && challenge !== null) {
+                  const address = socket.remoteAddress ?? "";
+                  const port = socket.remotePort ?? 0;
+                  const answer = record(headers);
+                  if (!verifyHubProof(secret, { challenge, address, port }, answer[HUB_PROOF_HEADER])) {
+                    // Anything may claim device admission; it only selects stronger admission.
+                    if (answer[HUB_ADMISSION_HEADER] === "device") {
+                      onDeviceAdmission();
+                    } else {
+                      attempt.failure = { cause: "unverified", detail: isIP(address) ? endpoint(address, port) : attempt.endpoint };
+                      if (observer.current === attempt) observer.latest = attempt.failure;
+                    }
+                    // Fail before the native handler sees the upgrade, so it never opens.
+                    (controller as Controller).abort(new Error("the hub did not prove it holds the local secret"));
+                    socket.destroy();
+                    return;
+                  }
+                }
+                handler.onRequestUpgrade?.call(this, controller, status, headers, socket);
               },
             };
             const context = { attempt, active: true };

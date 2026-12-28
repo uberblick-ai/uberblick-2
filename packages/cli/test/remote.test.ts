@@ -67,6 +67,7 @@ import { resolveProjectBinding } from "@uberblick/mcp-server/project-binding";
 import { readWorkspaceHub, rememberWorkspaceBindings } from "@uberblick/mcp-server/workspace-registry";
 import {
   DEAD_HUB_URL,
+  pipeThroughProvingProxy,
   removeTempDirs,
   runUbAsync,
   sandbox,
@@ -248,7 +249,7 @@ async function verificationProxy(
       upstream.on("error", () => socket.destroy());
       upstream.on("close", () => sockets.delete(upstream));
       socket.on("close", () => upstream.destroy());
-      socket.pipe(upstream).pipe(socket);
+      pipeThroughProvingProxy(socket, upstream, SECRET);
     };
     connections += 1;
     if (connections !== 3) { connect(); return; }
@@ -1554,7 +1555,7 @@ describe("ub workspace use <link>", () => {
       upstream.on("error", () => socket.destroy());
       upstream.on("close", () => sockets.delete(upstream));
       socket.on("close", () => upstream.destroy());
-      socket.pipe(upstream).pipe(socket);
+      pipeThroughProvingProxy(socket, upstream, SECRET);
     });
     await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
     try {

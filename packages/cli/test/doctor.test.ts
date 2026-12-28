@@ -8,6 +8,7 @@ import type { Socket } from "node:net";
 import { dirname, join } from "node:path";
 import type { Hub } from "@uberblick/hub";
 import { createHub, silentLogger } from "@uberblick/hub";
+import { HUB_PROOF_HEADER, hubUpgradeAnswer } from "@uberblick/hub/hub-proof";
 import type { StoredHubLogin } from "@uberblick/mcp-server/auth-store";
 import { SYNC_PROTOCOL_VERSION } from "@uberblick/schema/protocol";
 import { authenticationOrigin } from "@uberblick/mcp-server/remote-url";
@@ -85,7 +86,11 @@ async function silentServer(offsetSeconds: number | null = 0): Promise<{ port: n
   servers.push(ownListener(server));
   server.on("upgrade", (request, socket: Socket) => {
     const accept = createHash("sha1").update(`${request.headers["sec-websocket-key"] ?? ""}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
-    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    // Prove the local secret as a loopback hub does, then serve nothing.
+    hubUpgradeAnswer(SECRET).stamp(request);
+    const proof = request.headers[HUB_PROOF_HEADER];
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n` +
+      `${typeof proof === "string" ? `${HUB_PROOF_HEADER}: ${proof}\r\n` : ""}\r\n`);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -531,15 +536,15 @@ describe("ub doctor", () => {
     expect(check(checks, "local hub").reason).toMatch(/held by an uberblick hub/);
   });
 
-  it("names both causes when the local hub refuses the secret", async () => {
+  it("names the causes when the local hub cannot prove this computer's secret", async () => {
     const box = sandbox({ projectBinding: { workspaceId: WORKSPACE, hubUrl: null }, credentials: { signingSecret: "a-secret-this-hub-was-not-deployed-with" } });
     const hub = await startHub(box);
     pointAt(box, `ws://127.0.0.1:${hub.port}`);
     const { checks } = await doctor(box, { PORT: String(hub.port) });
     const local = check(checks, "local hub");
     expect(local.status).toBe("fail");
-    expect(local.reason).toMatch(/refused the signing secret/);
-    expect(local.fix).toMatch(/same (?:signing )?secret/);
+    expect(local.reason).toMatch(/did not prove this computer's signing secret, so nothing was sent to it/);
+    expect(local.fix).toMatch(/another account, hold another secret, or be an older ub open/);
     expect(local.fix).not.toContain("ub status");
   });
 
@@ -552,7 +557,7 @@ describe("ub doctor", () => {
     const local = check(checks, "local hub");
     expect(local.status).toBe(status);
     expect(local.reason).toContain(`[::1]:${hub.port}`);
-    expect(local.reason).toMatch(status === "pass" ? /held by an uberblick hub/ : /refused the signing secret/);
+    expect(local.reason).toMatch(status === "pass" ? /held by an uberblick hub/ : /did not prove this computer's signing secret/);
   });
 
   it.each([SYNC_PROTOCOL_VERSION + 1, SYNC_PROTOCOL_VERSION - 1])("explains sync protocol %s under local hub", async hubVersion => {

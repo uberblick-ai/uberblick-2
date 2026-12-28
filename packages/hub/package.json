@@ -10,6 +10,7 @@
     "./test-device-credentials": "./test/device-credentials.ts",
     ".": "./src/index.ts",
     "./config": "./src/config.ts",
+    "./hub-proof": "./src/hub-proof.ts",
     "./mcp-channel": "./src/mcp-channel.ts",
     "./team": "./src/team.ts",
     "./team-config": "./src/team-config.ts",

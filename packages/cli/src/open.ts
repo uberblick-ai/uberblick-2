@@ -29,7 +29,6 @@ import {
   type UberblickMcpEngine,
 } from "@uberblick/mcp-server";
 import { resolveMcpConfig } from "./budget.js";
-import { openBrowser } from "./browser.js";
 import { errorMessage, trimmed } from "./strings.js";
 import { BindingResolutionError, ensureLocalSigningSecret, readCredentials, resolveConfig, requireBinding, SigningSecretExposureError } from "@uberblick/mcp-server/project-config";
 import { type CommandArgs, usageError } from "./command.js";
@@ -40,6 +39,7 @@ import type { AccessBinding } from "./open-access.js";
 import { createBrowserAccess } from "./open-session.js";
 import { monitorOpenHub, waitForOpenHubState } from "./open-hub-output.js";
 import { openBanner } from "./open-output.js";
+import { type LaunchPage, openThroughLaunchPage } from "./launch-page.js";
 import { startUpdateCheck, type UpdateCheck } from "./open-update.js";
 import { createGitHubItemStateLookup, type GitHubItemStateLookup } from "./open-github-items.js";
 import { cliVersion, isInstallPayload } from "./version.js";
@@ -289,6 +289,7 @@ interface Owned {
   hubMonitor: { stop(): void } | null;
   updateCheck: UpdateCheck | null;
   githubItems: GitHubItemStateLookup | null;
+  launchPage: LaunchPage | null;
 }
 
 interface EngineMonitor {
@@ -395,6 +396,7 @@ function takeForeground(owned: Owned, io: Io): Foreground {
     owned.engineMonitor?.stop();
     owned.hubMonitor?.stop();
     owned.updateCheck?.stop();
+    owned.launchPage?.remove();
     await owned.githubItems?.stop();
     let result = code;
 
@@ -605,6 +607,7 @@ async function serveOpen(options: Options, io: Io): Promise<number> {
     hubMonitor: null,
     updateCheck: null,
     githubItems: null,
+    launchPage: null,
   };
   const foreground = takeForeground(owned, io);
   let hubNote = "";
@@ -704,7 +707,7 @@ async function serveOpen(options: Options, io: Io): Promise<number> {
   }
 
   if (options.browser) {
-    openBrowser(url, env, io);
+    owned.launchPage = openThroughLaunchPage(url, access.launch, env, io);
   }
 
   let exitCode = 0;

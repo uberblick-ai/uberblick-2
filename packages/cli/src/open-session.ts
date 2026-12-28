@@ -34,25 +34,49 @@ function owned(uid: number): boolean {
   return process.getuid === undefined || uid === process.getuid();
 }
 
+/** Whether `directory` is a real directory this user owns that nobody else can enter. */
+export function ownerOnlyDirectory(directory: string): boolean {
+  try {
+    const stat = lstatSync(directory);
+    return stat.isDirectory() && owned(stat.uid) && (stat.mode & 0o077) === 0;
+  } catch {
+    return false;
+  }
+}
+
 /** The fragment of the printed address; it admits one exchange for a session. */
 export class LaunchSecret {
   readonly value = randomBytes(32).toString("base64url");
   private hash: Buffer | null = digest(this.value);
   private readonly expiresAt: number;
+  private readonly spentListeners: (() => void)[] = [];
 
   constructor(private readonly now: () => number = Date.now) {
     this.expiresAt = now() + LAUNCH_LIFETIME_MS;
   }
 
+  /** Run `listener` once the secret is traded or found expired. */
+  whenSpent(listener: () => void): void {
+    if (this.hash === null) listener();
+    else this.spentListeners.push(listener);
+  }
+
   take(candidate: unknown): boolean {
     if (this.hash === null || typeof candidate !== "string" || !SECRET.test(candidate)) return false;
     if (this.now() >= this.expiresAt) {
-      this.hash = null;
+      this.spend();
       return false;
     }
     if (!timingSafeEqual(digest(candidate), this.hash)) return false;
-    this.hash = null;
+    this.spend();
     return true;
+  }
+
+  private spend(): void {
+    this.hash = null;
+    for (const listener of this.spentListeners.splice(0)) {
+      try { listener(); } catch { /* cleanup never blocks the exchange */ }
+    }
   }
 }
 
@@ -91,12 +115,7 @@ export class BrowserSessions {
   }
 
   private trustedDirectory(): boolean {
-    try {
-      const stat = lstatSync(this.directory);
-      return stat.isDirectory() && owned(stat.uid) && (stat.mode & 0o077) === 0;
-    } catch {
-      return false;
-    }
+    return ownerOnlyDirectory(this.directory);
   }
 
   private expiry(path: string): number | null {

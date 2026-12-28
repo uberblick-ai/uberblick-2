@@ -173,6 +173,16 @@ function statusVersion(report: StatusReport): ShortStatusReport["version"] {
     ? sanitizeHubVersion(report.hubVersion) ?? null : null };
 }
 
+/** A local workspace's hub address answered by a program that did not prove the local secret. */
+function unverifiedLocalHub(hub: StatusReport["hub"]): ShortStatusReport["problems"][number] | null {
+  if (hub.status !== "auth-failed" || hub.cause !== "unverified") return null;
+  return {
+    name: "local-hub-unverified",
+    fix: `${formatHubFailure(hub) ?? "the program at the local hub address did not prove this computer's local hub secret"}; ` +
+      "restart an older `ub open`, or stop that program. Nothing was sent to it",
+  };
+}
+
 export function shortStatusReport(
   report: StatusReport, workspaceName: string | null = null, recentDevices: RecentDevice[] | null = null,
 ): ShortStatusReport {
@@ -216,6 +226,9 @@ export function shortStatusReport(
         problems.push({ name: "sync-disabled", fix: "ub doctor for details" });
         break;
     }
+  } else {
+    const unverified = unverifiedLocalHub(hub);
+    if (unverified !== null) problems.push(unverified);
   }
   if (report.persistence !== null || hub.status === "quarantined") {
     problems.push({ name: "persistence-failed", fix: "ub doctor for details" });
@@ -249,7 +262,7 @@ function connectionText(report: StatusReport): string {
     case "connecting": return "no answer yet";
     case "update-required": return olderHub(hub)
       ? "refused: the hub runs an older Uberblick" : "refused: the hub needs a newer Uberblick";
-    case "auth-failed": return hub.cause === "closed" ? formatHubFailure(hub) ?? "refused" : "refused";
+    case "auth-failed": return hub.cause === "closed" || hub.cause === "unverified" ? formatHubFailure(hub) ?? "refused" : "refused";
     default: return formatHubFailure(hub) ?? "hub does not answer";
   }
 }
@@ -266,6 +279,7 @@ const PROBLEM_PHRASES: Record<string, string> = {
   "renewal-unavailable": "login could not be renewed",
   "sign-in-refused": "sign-in or signing secret refused",
   "sync-disabled": "sync disabled",
+  "local-hub-unverified": "local hub did not prove this computer's secret",
 };
 
 const UNREACHABLE_CAUSES: Record<NonNullable<SyncStatus["hub"]["cause"]>, string> = {
@@ -275,6 +289,7 @@ const UNREACHABLE_CAUSES: Record<NonNullable<SyncStatus["hub"]["cause"]>, string
   tls: "TLS failed",
   http: "HTTP upgrade failed",
   closed: "connection closed",
+  unverified: "hub did not prove the local secret",
 };
 
 export function renderStatus(

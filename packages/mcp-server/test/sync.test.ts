@@ -28,6 +28,7 @@ import type { Hub } from "@uberblick/hub";
 import { SYNC_PROTOCOL_VERSION } from "@uberblick/schema/protocol";
 import * as Y from "yjs";
 import { MirrorStore } from "../src/store.js";
+import { HUB_UNVERIFIED } from "../src/sync.js";
 import { cleanupTestResources,
   hubUrl,
   LIVE_HUB_SETTLE,
@@ -746,26 +747,23 @@ describe("hub sync", () => {
     expect(status.hub.hubProtocolVersion).toBeUndefined();
   });
 
-  it("reports a rejected token as auth-failed, and keeps serving", async () => {
+  it("reports a hub holding another secret as auth-failed, sends it nothing, and keeps serving", async () => {
     const running = await hub();
     const wrongSecret = "a-different-secret-the-hub-will-not-accept";
     const rig = await serverOn(running.port, { authSecret: wrongSecret });
 
-    await waitUntil("the hub to reject the token", () =>
+    await waitUntil("the hub's proof to be refused", () =>
       rig.instance.replicas.sync.state().status === "auth-failed",
     );
 
     const status = await rig.ok("sync_status", {});
     expect(status.hub.status).toBe("auth-failed");
-    // Composed locally, never the endpoint's own words: the thing it is
-    // rejecting is a token we just sent it, and this reason is rendered by every
-    // consumer — tool result, `ub status`, stderr log. A hostile or careless hub
-    // must not get to put text there, let alone echo the credential back.
-    expect(status.hub.reason).toBe(
-      "the hub rejected this client's token: the secret is wrong, or this hub is " +
-        "older than this client — update the hub",
-    );
+    // Composed locally, never the endpoint's own words: this reason is rendered
+    // by every consumer — tool result, `ub status`, stderr log.
+    expect(status.hub.reason).toBe(HUB_UNVERIFIED);
     expect(status.hub.reason).not.toContain(wrongSecret);
+    // The hub could not prove the client's secret, so it never saw a token.
+    expect(running.records.filter((record) => record.event.startsWith("hub.auth."))).toEqual([]);
 
     // A rejected token is a sync problem, never a local one.
     const created = await rig.ok("create_doc", { title: "Still writable", description: "A test document." });

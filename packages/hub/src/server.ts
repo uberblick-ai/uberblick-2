@@ -5,6 +5,7 @@ import type {
   WebSocketLike,
   onAuthenticatePayload,
   onStoreDocumentPayload,
+  onUpgradePayload,
 } from "@hocuspocus/server";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Server } from "@hocuspocus/server";
@@ -21,6 +22,7 @@ import { hocuspocusLogger, stderrLogger } from "./log.js";
 import { HubDatabase, isEphemeralDatabase } from "./persistence.js";
 import { isAdmissibleRoom, readAdmission, roomWorkspace } from "./admissible-room.js";
 import { DeletedRooms } from "./deleted-rooms.js";
+import { hubUpgradeAnswer } from "./hub-proof.js";
 import { replyJson, SIGN_IN_ROUTES } from "./http.js";
 import { handleAuthorizationServerMetadata } from "./oauth-discovery.js";
 import {
@@ -148,6 +150,21 @@ function handleUnconfiguredAuthRequest(request: IncomingMessage, response: Serve
  * during upgrade, overwriting client-supplied values before authentication.
  */
 export const PEER_ADDRESS_HEADER = "x-uberblick-peer-address";
+
+/**
+ * Stamp the direct peer and the hub's proof before losing the socket. Never
+ * throw: Hocuspocus rethrows upgrade errors from an async listener with no catch.
+ */
+function upgradeHooks(secret: string | undefined) {
+  const answer = hubUpgradeAnswer(secret);
+  return {
+    async onUpgrade({ request }: onUpgradePayload): Promise<void> {
+      request.headers[PEER_ADDRESS_HEADER] = request.socket?.remoteAddress ?? "";
+      answer.stamp(request);
+    },
+    upgradeHeaders: (request: Request) => answer.headers(request),
+  };
+}
 
 /** The proxy's header, read only from a peer allowed to speak for others. */
 const FORWARDED_FOR_HEADER = "x-forwarded-for";
@@ -608,13 +625,8 @@ export async function createHub(config: HubConfig, options: {
       : { maxDebounce: config.maxDebounce }),
     extensions: [database, ...(extension?.extensions ?? []), originUpdates, createRevisionReads(database, deletedRooms, extension)],
 
-    /**
-     * Stamp the direct peer before losing the socket. Never throw: Hocuspocus
-     * rethrows upgrade errors from an async listener with no catch.
-     */
-    async onUpgrade({ request }) {
-      request.headers[PEER_ADDRESS_HEADER] = request.socket?.remoteAddress ?? "";
-    },
+    // Only the loopback signing-secret hub has something to prove to its clients.
+    ...upgradeHooks(deviceCredentials ? undefined : config.authSecret),
 
     ...(authenticate !== undefined ? { onAuthenticate: authenticate } :
       extension?.admissionConfigured === true ? {} : {
