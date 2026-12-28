@@ -67,13 +67,12 @@ function CodeCheckPath({ path, focusAfterExpansion = false }: {
 export function CodeCheckPaths({ paths }: { paths: readonly string[] }): ReactElement {
   const [expanded, setExpanded] = useState(false);
   return <TooltipProvider>
-    {expanded ? <div className="flex min-w-0 flex-col">
-      {paths.map((path, index) => <CodeCheckPath key={path} path={path} focusAfterExpansion={index === 0} />)}
-    </div> : <div className="flex min-w-0 items-center gap-2">
-      <CodeCheckPath path={paths[0] ?? ""} />
-      {paths.length > 1 && <Button variant="plain" size="custom" type="button"
+    <div className={expanded ? "flex min-w-0 flex-col" : "flex min-w-0 items-center gap-2"}>
+      <CodeCheckPath path={paths[0] ?? ""} focusAfterExpansion={expanded} />
+      {expanded && paths.slice(1).map((path) => <CodeCheckPath key={path} path={path} />)}
+      {!expanded && paths.length > 1 && <Button variant="plain" size="custom" type="button"
         className="shrink-0 whitespace-nowrap border-0 bg-transparent p-0 font-sans text-foreground underline"
         onClick={() => setExpanded(true)}>+{paths.length - 1} more</Button>}
-    </div>}
+    </div>
   </TooltipProvider>;
 }
